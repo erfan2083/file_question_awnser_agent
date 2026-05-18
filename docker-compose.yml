@@ -40,7 +40,7 @@ services:
       - DB_PASSWORD=docqa_password
       - DB_HOST=db
       - DB_PORT=5432
-      - GOOGLE_API_KEY=AIzaSyB4QutwTxZYOAY-R1sknhEYlZ7iqkL2KxY
+      - GOOGLE_API_KEY=AIzaSyCk1AyKeC7hSYMtEUiGE0xBxFAWpB7vyIw
       - GEMINI_MODEL=gemini-2.5-flash
       - GEMINI_EMBEDDING_MODEL=models/text-embedding-004
       - CHUNK_SIZE=800
