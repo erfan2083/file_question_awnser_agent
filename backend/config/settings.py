@@ -3,6 +3,8 @@ Django settings for Intelligent Document QA System.
 """
 
 import os
+import sys
+from datetime import timedelta
 from pathlib import Path
 from decouple import config
 
@@ -13,7 +15,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-dev-key-change-in-production')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = config('DEBUG', default=True, cast=bool)
+def _parse_bool(val, default=True):
+    if isinstance(val, bool):
+        return val
+    s = str(val).strip().lower()
+    if s in ('1', 'true', 't', 'yes', 'y', 'on', 'debug'):
+        return True
+    if s in ('0', 'false', 'f', 'no', 'n', 'off', 'release', 'prod', 'production'):
+        return False
+    return default
+
+
+DEBUG = _parse_bool(config('DEBUG', default='True'), default=True)
 
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='*').split(',')
 
@@ -28,11 +41,14 @@ INSTALLED_APPS = [
     
     # Third party apps
     'rest_framework',
+    'rest_framework_simplejwt',
     'corsheaders',
-    
+
     # Local apps
+    'workspaces',
     'documents',
     'chat',
+    'knowledge',
     'evaluation',
     'rag',
 ]
@@ -69,16 +85,28 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': config('DB_NAME', default='docqa_db'),
-        'USER': config('DB_USER', default='docqa_user'),
-        'PASSWORD': config('DB_PASSWORD', default='docqa_password'),
-        'HOST': config('DB_HOST', default='localhost'),
-        'PORT': config('DB_PORT', default='5432'),
+DB_ENGINE = config('DB_ENGINE', default='postgresql').lower()
+IS_TESTING = 'pytest' in sys.modules or 'test' in sys.argv
+TEST_USE_POSTGRES = config('TEST_USE_POSTGRES', default=False, cast=bool)
+
+if DB_ENGINE == 'sqlite' or (IS_TESTING and not TEST_USE_POSTGRES):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': config('SQLITE_PATH', default=str(BASE_DIR / 'db.sqlite3')),
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': config('DB_NAME', default='docqa_db'),
+            'USER': config('DB_USER', default='docqa_user'),
+            'PASSWORD': config('DB_PASSWORD', default='docqa_password'),
+            'HOST': config('DB_HOST', default='localhost'),
+            'PORT': config('DB_PORT', default='5432'),
+        }
+    }
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -115,6 +143,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # REST Framework
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
     'DEFAULT_RENDERER_CLASSES': [
         'rest_framework.renderers.JSONRenderer',
     ],
@@ -123,22 +158,45 @@ REST_FRAMEWORK = {
         'rest_framework.parsers.MultiPartParser',
         'rest_framework.parsers.FormParser',
     ],
+    'DEFAULT_THROTTLE_CLASSES': (
+        []
+        if IS_TESTING
+        else [
+            'rest_framework.throttling.AnonRateThrottle',
+            'rest_framework.throttling.UserRateThrottle',
+        ]
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '60/minute',
+        'user': '600/minute',
+    },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
+}
+
+# JWT Configuration
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=12),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=14),
+    'ROTATE_REFRESH_TOKENS': False,
+    'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
 # CORS Settings
 CORS_ALLOW_ALL_ORIGINS = config('CORS_ALLOW_ALL_ORIGINS', default=True, cast=bool)
 CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='http://localhost:3000').split(',')
 
-# Google Gemini API Settings
+# Google Gemini API Settings (optional fallback when user has not connected their own AI model)
 GOOGLE_API_KEY = config('GOOGLE_API_KEY', default='')
 GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')
 GEMINI_EMBEDDING_MODEL = config('GEMINI_EMBEDDING_MODEL', default='models/text-embedding-004')
+ALLOW_SYSTEM_AI_FALLBACK = _parse_bool(config('ALLOW_SYSTEM_AI_FALLBACK', default='True'), default=True)
+AI_CREDENTIALS_ENCRYPTION_KEY = config('AI_CREDENTIALS_ENCRYPTION_KEY', default='')
 
 # Document Processing Settings
 MAX_FILE_SIZE = config('MAX_FILE_SIZE', default=100 * 1024 * 1024, cast=int)  # 100MB default
-ALLOWED_FILE_TYPES = ['pdf', 'docx', 'txt', 'jpg', 'jpeg', 'png']
+ALLOWED_FILE_TYPES = ['pdf', 'docx', 'pptx', 'txt', 'md', 'jpg', 'jpeg', 'png']
+ASYNC_DOCUMENT_PROCESSING = config('ASYNC_DOCUMENT_PROCESSING', default=True, cast=bool)
 
 # Chunking Settings
 CHUNK_SIZE = config('CHUNK_SIZE', default=800, cast=int)
@@ -146,7 +204,7 @@ CHUNK_OVERLAP = config('CHUNK_OVERLAP', default=200, cast=int)
 
 # Retrieval Settings
 TOP_K_RETRIEVAL = config('TOP_K_RETRIEVAL', default=5, cast=int)
-SIMILARITY_THRESHOLD = config('SIMILARITY_THRESHOLD', default=0.7, cast=float)
+SIMILARITY_THRESHOLD = config('SIMILARITY_THRESHOLD', default=0.45, cast=float)
 
 # Celery Configuration (for async tasks)
 CELERY_BROKER_URL = config('CELERY_BROKER_URL', default='redis://localhost:6379/0')

@@ -8,6 +8,7 @@ dependencies = [
     # Django Core
     "django>=5.0.0,<6.0.0",
     "djangorestframework>=3.14.0,<4.0.0",
+    "djangorestframework-simplejwt>=5.3.1,<6.0.0",
     "django-cors-headers>=4.3.1,<5.0.0",
     "python-decouple>=3.8,<4.0",
 
@@ -29,6 +30,7 @@ dependencies = [
     "pypdf2>=3.0.1,<4.0.0",
     "pdfplumber>=0.10.3,<1.0.0",
     "python-docx>=1.1.0,<2.0.0",
+    "python-pptx>=0.6.23,<2.0.0",
     "pillow>=10.1.0,<11.0.0",
 
     # Vector Search & Retrieval
@@ -62,7 +64,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["api", "chat", "config", "core", "documents", "evaluation", "rag"]
+packages = ["api", "chat", "config", "core", "documents", "evaluation", "knowledge", "rag", "workspaces"]
 
 [tool.black]
 line-length = 100

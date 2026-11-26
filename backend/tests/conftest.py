@@ -362,18 +362,72 @@ def chat_message_entity():
 
 
 # ============================================================
-# API Client Fixtures
+# API Client & Auth Fixtures
 # ============================================================
 
 @pytest.fixture
-def api_client():
-    """Create a Django REST framework API client."""
+def test_user(db):
+    """Create a default authenticated user with a personal workspace."""
+    from django.contrib.auth import get_user_model
+    from workspaces.services import ensure_personal_workspace
+
+    User = get_user_model()
+    user, _ = User.objects.get_or_create(
+        username='testuser',
+        defaults={'email': 'testuser@example.com'},
+    )
+    user.set_password('testpass123')
+    user.save()
+    ensure_personal_workspace(user)
+    return user
+
+
+@pytest.fixture
+def second_user(db):
+    """Create a second user for isolation and RBAC testing."""
+    from django.contrib.auth import get_user_model
+    from workspaces.services import ensure_personal_workspace
+
+    User = get_user_model()
+    user, _ = User.objects.get_or_create(
+        username='seconduser',
+        defaults={'email': 'seconduser@example.com'},
+    )
+    user.set_password('testpass123')
+    user.save()
+    ensure_personal_workspace(user)
+    return user
+
+
+@pytest.fixture
+def api_client(test_user):
+    """Create an authenticated Django REST framework API client."""
     from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.force_authenticate(user=test_user)
+    return client
+
+
+@pytest.fixture
+def anon_client():
+    """Create an unauthenticated API client."""
+    from rest_framework.test import APIClient
+
     return APIClient()
 
 
 @pytest.fixture
+def second_client(second_user):
+    """Create an authenticated API client for second_user."""
+    from rest_framework.test import APIClient
+
+    client = APIClient()
+    client.force_authenticate(user=second_user)
+    return client
+
+
+@pytest.fixture
 def authenticated_client(api_client):
-    """Create an authenticated API client (for future auth implementation)."""
-    # Currently no auth, but ready for future
+    """Alias for authenticated API client."""
     return api_client

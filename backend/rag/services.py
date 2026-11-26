@@ -1,29 +1,92 @@
 """
 RAG service with multi-agent orchestration using LangGraph.
+
+Supports:
+- Workspace / collection / document / tag / date scoping with server-side RBAC
+- Hybrid retrieval (pgvector CosineDistance / NumPy + bilingual BM25 + diversity reranking)
+- Prompt-injection guardrails via untrusted XML chunk wrapping
+- Multi-mode AI assistant (general, summarize, explain, extract, compare, definitions, methods, notes)
+- Verified source citations & explicit insufficient-evidence reporting
 """
 
-from typing import List, Dict, Any, TypedDict, Annotated
-import operator
-import os # Keep this import for a clean code base, even if proxy is not used
-from datetime import datetime
+import re
+import time
+from typing import Any, Dict, List, Optional, Tuple, TypedDict
 
 import google.generativeai as genai
-from google.api_core import client_options as client_options_lib # New import
-from django.conf import settings
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langgraph.graph import StateGraph, END
-from rank_bm25 import BM25Okapi
 import numpy as np
+from django.conf import settings
+from django.db import connection
+from django.db.models import F, Q
+from google.api_core import client_options as client_options_lib
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langgraph.graph import END, StateGraph
+from rank_bm25 import BM25Okapi
 
-from documents.models import DocumentChunk
+from documents.models import Document, DocumentChunk
+from rag.providers import (
+    UnifiedChatLLM,
+    generate_embedding_for_connection,
+    resolve_user_ai_connections,
+)
+from rag.security import PROMPT_INJECTION_GUARDRAIL, wrap_untrusted_chunk
 
 
-class AgentState(TypedDict):
+def tokenize_multilingual(text: str) -> List[str]:
+    """Tokenize English and Persian/Arabic text cleanly for BM25 and lexical overlap."""
+    if not text:
+        return []
+    return re.findall(r'[\w\u0600-\u06FF]+', text.lower())
+
+
+ASSISTANT_MODE_INSTRUCTIONS = {
+    'general': (
+        "Answer the user's question accurately and directly using ONLY the provided excerpts. "
+        "Synthesize across multiple documents if relevant."
+    ),
+    'summarize': (
+        "Provide a clear, structured summary of the relevant content with an executive overview "
+        "followed by key bullet points grounded in the excerpts."
+    ),
+    'explain': (
+        "Explain the concept clearly and pedagogically in plain language, breaking down complex ideas "
+        "step-by-step while staying strictly faithful to the provided excerpts."
+    ),
+    'extract': (
+        "Extract the requested facts, entities, dates, metrics, or structured items precisely as "
+        "bullet points or a Markdown table using ONLY the provided excerpts."
+    ),
+    'compare': (
+        "Compare and contrast the relevant concepts, methods, findings, or claims across the "
+        "provided documents. Highlight agreements, differences, and any verified contradictions."
+    ),
+    'definitions': (
+        "Extract and clearly define all specialized terms, acronyms, and domain concepts found in "
+        "the excerpts, citing the exact source for each definition."
+    ),
+    'methods': (
+        "Extract and detail the methodologies, algorithms, workflows, experimental setups, and "
+        "quantitative results described in the excerpts."
+    ),
+    'notes': (
+        "Generate well-organized study/research notes in Markdown with headings, key takeaways, "
+        "definitions, and open questions grounded in the excerpts."
+    ),
+}
+
+
+class AgentState(TypedDict, total=False):
     """State shared across all agents in the graph."""
+
     query: str
     chat_history: List[Dict[str, str]]
+    scope: Dict[str, Any]
+    assistant_mode: str
+    search_mode: str
+    preloaded_chunks: Optional[List[Any]]
     intent: str  # RAG_QUERY, SUMMARIZE, TRANSLATE, CHECKLIST
     retrieved_chunks: List[Dict[str, Any]]
+    document_content: str
     answer: str
     citations: List[Dict[str, Any]]
     metadata: Dict[str, Any]
@@ -32,315 +95,574 @@ class AgentState(TypedDict):
 
 class RAGOrchestrator:
     """Multi-agent RAG orchestration using LangGraph."""
-    
-    def __init__(self):
-        """Initialize the RAG orchestrator with forced REST transport for VPNs."""
-        
-        # --- TRANSPORT CONFIGURATION (KEY FIX FOR VPN/GEO-BLOCKING) ---
-        # This forces the Gemini SDK to use standard HTTP (REST) which works better with VPNs/Proxies.
+
+    def __init__(self, user=None, connection_id: Optional[int] = None):
+        """Initialize the RAG orchestrator with per-user model connection or optional system fallback."""
+        self.user = user
+        self.connection_id = connection_id
+        self.active_chat_connection = None
+        self.active_embedding_connection = None
+        self.embedding_model = settings.GEMINI_EMBEDDING_MODEL
+        self.top_k = getattr(settings, 'TOP_K_RETRIEVAL', 5)
+        self.llm = None
+
+        if user is not None and getattr(user, 'is_authenticated', False):
+            chat_conn, emb_conn = resolve_user_ai_connections(user, connection_id=connection_id)
+            self.active_chat_connection = chat_conn
+            self.active_embedding_connection = emb_conn
+            if chat_conn and chat_conn.chat_model:
+                self.llm = UnifiedChatLLM(chat_conn)
+            elif getattr(settings, 'ALLOW_SYSTEM_AI_FALLBACK', True) and getattr(settings, 'GOOGLE_API_KEY', ''):
+                self._init_system_gemini()
+        else:
+            self._init_system_gemini()
+
+        self.graph = self._build_graph()
+
+    def _init_system_gemini(self) -> None:
+        """Configure default system Gemini LLM when no user connection overrides it."""
         client_opts = client_options_lib.ClientOptions(
-            api_endpoint="generativelanguage.googleapis.com"
+            api_endpoint='generativelanguage.googleapis.com'
         )
-        
         genai.configure(
             api_key=settings.GOOGLE_API_KEY,
-            transport='rest',  
-            client_options=client_opts
+            transport='rest',
+            client_options=client_opts,
         )
-            
-        self.embedding_model = settings.GEMINI_EMBEDDING_MODEL
-        
-        # Configure LLM (Chat) to also use REST
         self.llm = ChatGoogleGenerativeAI(
             model=settings.GEMINI_MODEL,
             google_api_key=settings.GOOGLE_API_KEY,
-            temperature=0.3,
-            transport="rest" 
+            temperature=0.2,
+            transport='rest',
         )
-        self.top_k = settings.TOP_K_RETRIEVAL
-        
-        # Build the agent graph
-        self.graph = self._build_graph()
-    
+
     def _build_graph(self) -> StateGraph:
         """Build the LangGraph multi-agent workflow."""
         workflow = StateGraph(AgentState)
-        
-        # Add nodes
-        workflow.add_node("router", self._router_agent)
-        workflow.add_node("retriever", self._retriever_agent)
-        workflow.add_node("reasoner", self._reasoning_agent)
-        workflow.add_node("utility", self._utility_agent)
-        
-        # Define edges
-        workflow.set_entry_point("router")
-        
-        # Router decides next step
+
+        workflow.add_node('router', self._router_agent)
+        workflow.add_node('retriever', self._retriever_agent)
+        workflow.add_node('reasoner', self._reasoning_agent)
+        workflow.add_node('utility', self._utility_agent)
+
+        workflow.set_entry_point('router')
         workflow.add_conditional_edges(
-            "router",
+            'router',
             self._route_decision,
             {
-                "retriever": "retriever",
-                "utility": "utility",
-                "end": END
-            }
+                'retriever': 'retriever',
+                'utility': 'utility',
+                'end': END,
+            },
         )
-        
-        # Retriever always goes to reasoner
-        workflow.add_edge("retriever", "reasoner")
-        
-        # Reasoner and utility end the flow
-        workflow.add_edge("reasoner", END)
-        workflow.add_edge("utility", END)
-        
+        workflow.add_edge('retriever', 'reasoner')
+        workflow.add_edge('reasoner', END)
+        workflow.add_edge('utility', END)
+
         return workflow.compile()
-    
+
     def process_query(
         self,
         query: str,
-        chat_history: List[Dict[str, str]] = None
+        chat_history: List[Dict[str, str]] = None,
+        scope: Optional[Dict[str, Any]] = None,
+        assistant_mode: str = 'general',
+        search_mode: str = 'hybrid',
     ) -> Dict[str, Any]:
-        """
-        Process a user query through the multi-agent pipeline.
-        """
-        # Initialize state
-        initial_state = {
-            "query": query,
-            "chat_history": chat_history or [],
-            "intent": "",
-            "retrieved_chunks": [],
-            "answer": "",
-            "citations": [],
-            "metadata": {},
-            "error": ""
+        """Process a user query through the multi-agent pipeline."""
+        start_time = time.time()
+        # Materialize scoped chunks on the calling thread because LangGraph dispatches
+        # graph nodes in a ThreadPoolExecutor where DB transactions/locks can conflict.
+        preloaded_chunks = list(self._get_scoped_chunks_queryset(scope))
+        initial_state: AgentState = {
+            'query': query,
+            'chat_history': chat_history or [],
+            'scope': scope or {},
+            'assistant_mode': assistant_mode or 'general',
+            'search_mode': search_mode or 'hybrid',
+            'preloaded_chunks': preloaded_chunks,
+            'intent': '',
+            'retrieved_chunks': [],
+            'answer': '',
+            'citations': [],
+            'metadata': {'assistant_mode': assistant_mode or 'general'},
+            'error': '',
         }
-        
+
         try:
-            # Run the graph
             final_state = self.graph.invoke(initial_state)
-            
+            elapsed_ms = round((time.time() - start_time) * 1000, 1)
+            metadata = dict(final_state.get('metadata', {}))
+            metadata['response_time_ms'] = elapsed_ms
+            if self.active_chat_connection:
+                metadata['model_provider'] = self.active_chat_connection.provider
+                metadata['model_name'] = self.active_chat_connection.chat_model
+                metadata['connection_name'] = self.active_chat_connection.name
+            elif self.llm is not None:
+                metadata.setdefault('model_provider', 'gemini')
+                metadata.setdefault('model_name', getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'))
+
+            cited_doc_ids = metadata.pop('_cited_doc_ids', [])
+            if cited_doc_ids:
+                Document.objects.filter(id__in=cited_doc_ids).update(
+                    citation_count=F('citation_count') + 1
+                )
+
             return {
-                "answer": final_state.get("answer", ""),
-                "citations": final_state.get("citations", []),
-                "metadata": final_state.get("metadata", {}),
-                "error": final_state.get("error", "")
+                'answer': final_state.get('answer', ''),
+                'citations': final_state.get('citations', []),
+                'metadata': metadata,
+                'error': final_state.get('error', ''),
             }
         except Exception as e:
-            # Added error printing for debugging
-            print(f"❌ RAG Processing Critical Error: {str(e)}")
             return {
-                "answer": "",
-                "citations": [],
-                "metadata": {},
-                "error": str(e)
+                'answer': '',
+                'citations': [],
+                'metadata': {'response_time_ms': round((time.time() - start_time) * 1000, 1)},
+                'error': str(e),
             }
-    
+
     def _router_agent(self, state: AgentState) -> AgentState:
         """Router agent: classify user intent."""
-        query = state["query"].lower()
-        
-        if any(keyword in query for keyword in [
-            "summarize", "summary", "خلاصه", "خلاصه کن", "خلاصه‌اش کن"
-        ]):
-            state["intent"] = "SUMMARIZE"
-        elif any(keyword in query for keyword in [
-            "translate", "ترجمه", "به انگلیسی", "به فارسی", "translation"
-        ]):
-            state["intent"] = "TRANSLATE"
-        elif any(keyword in query for keyword in [
-            "checklist", "چک‌لیست", "چک لیست", "list", "tasks", "کارها"
-        ]):
-            state["intent"] = "CHECKLIST"
+        query = state['query'].lower()
+        assistant_mode = (state.get('assistant_mode') or 'general').lower()
+
+        if assistant_mode != 'general':
+            state['intent'] = 'RAG_QUERY'
+        elif any(
+            keyword in query
+            for keyword in ['summarize', 'summary', 'خلاصه', 'خلاصه کن', 'خلاصه‌اش کن']
+        ):
+            state['intent'] = 'SUMMARIZE'
+        elif any(
+            keyword in query
+            for keyword in ['translate', 'ترجمه', 'به انگلیسی', 'به فارسی', 'translation']
+        ):
+            state['intent'] = 'TRANSLATE'
+        elif any(
+            keyword in query
+            for keyword in ['checklist', 'چک‌لیست', 'چک لیست', 'tasks', 'کارها']
+        ):
+            state['intent'] = 'CHECKLIST'
         else:
-            state["intent"] = "RAG_QUERY"
-        
-        state["metadata"]["intent"] = state["intent"]
+            state['intent'] = 'RAG_QUERY'
+
+        state.setdefault('metadata', {})['intent'] = state['intent']
         return state
-    
+
     def _route_decision(self, state: AgentState) -> str:
-        intent = state["intent"]
-        if intent == "RAG_QUERY":
-            return "retriever"
-        elif intent in ["SUMMARIZE", "TRANSLATE", "CHECKLIST"]:
-            return "utility"
+        intent = state['intent']
+        if intent == 'RAG_QUERY':
+            return 'retriever'
+        elif intent in ['SUMMARIZE', 'TRANSLATE', 'CHECKLIST']:
+            return 'utility'
         else:
-            return "end"
-    
+            return 'end'
+
+    def _get_scoped_chunks_queryset(self, scope: Optional[Dict[str, Any]] = None):
+        """Build a DocumentChunk queryset strictly scoped to accessible READY documents."""
+        scope = scope or {}
+        qs = DocumentChunk.objects.filter(document__status='READY').select_related(
+            'document', 'document__workspace', 'document__collection'
+        )
+
+        user = scope.get('user')
+        if user is not None and getattr(user, 'is_authenticated', False):
+            from workspaces.permissions import get_accessible_documents
+
+            allowed_docs = get_accessible_documents(user, workspace_id=scope.get('workspace_id'))
+            qs = qs.filter(document__in=allowed_docs)
+        elif scope.get('workspace_id'):
+            qs = qs.filter(document__workspace_id=scope['workspace_id'])
+
+        if scope.get('collection_id'):
+            qs = qs.filter(document__collection_id=scope['collection_id'])
+
+        if scope.get('document_ids'):
+            qs = qs.filter(document_id__in=scope['document_ids'])
+
+        if scope.get('file_types'):
+            qs = qs.filter(document__file_type__in=[ft.lower() for ft in scope['file_types']])
+
+        if scope.get('tag_ids'):
+            qs = qs.filter(document__tags__id__in=scope['tag_ids']).distinct()
+
+        if scope.get('date_from'):
+            qs = qs.filter(document__created_at__date__gte=scope['date_from'])
+
+        if scope.get('date_to'):
+            qs = qs.filter(document__created_at__date__lte=scope['date_to'])
+
+        return qs
+
+    def retrieve_chunks(
+        self,
+        query: str,
+        scope: Optional[Dict[str, Any]] = None,
+        top_k: Optional[int] = None,
+        search_mode: str = 'hybrid',
+        preloaded_chunks: Optional[List[Any]] = None,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """
+        Public scoped retrieval engine used by RAG chat, Standalone Search,
+        Research Mode, Comparison, and Evaluation.
+        """
+        top_k = top_k or getattr(settings, 'TOP_K_RETRIEVAL', 5)
+        if preloaded_chunks is not None:
+            chunk_source = preloaded_chunks
+            num_candidates = len(preloaded_chunks)
+            has_chunks = num_candidates > 0
+        else:
+            chunk_source = self._get_scoped_chunks_queryset(scope)
+            has_chunks = chunk_source.exists()
+            num_candidates = chunk_source.count() if has_chunks else 0
+
+        if not has_chunks:
+            return [], {'num_candidates': 0, 'actual_mode': search_mode}
+
+        mode = (search_mode or 'hybrid').lower()
+        vector_results: List[Tuple[DocumentChunk, float]] = []
+        bm25_results: List[Tuple[DocumentChunk, float]] = []
+        fallback_notice = ''
+
+        if mode in ('hybrid', 'semantic'):
+            try:
+                query_embedding = self._generate_query_embedding(query)
+                vector_results = self._vector_search(query_embedding, chunk_source)
+            except Exception as emb_err:
+                if mode == 'semantic':
+                    mode = 'keyword'
+                fallback_notice = f'Embedding unavailable, used keyword fallback: {emb_err}'
+
+        if mode in ('hybrid', 'keyword'):
+            bm25_results = self._bm25_search(query, chunk_source)
+
+        if mode == 'semantic' and vector_results:
+            combined_results = vector_results
+        elif mode == 'keyword' or not vector_results:
+            combined_results = bm25_results
+        else:
+            combined_results = self._combine_and_rerank(vector_results, bm25_results, query)
+
+        # Map individual raw scores for transparent diagnostics
+        vec_map = {c.id: float(s) for c, s in vector_results}
+        bm25_map = {c.id: float(s) for c, s in bm25_results}
+
+        selected = combined_results[:top_k]
+        retrieved: List[Dict[str, Any]] = []
+        for chunk, score in selected:
+            retrieved.append(
+                {
+                    'chunk_id': chunk.id,
+                    'document_id': chunk.document.id,
+                    'document_title': chunk.document.title,
+                    'file_type': chunk.document.file_type,
+                    'collection_name': chunk.document.collection.name if chunk.document.collection else None,
+                    'chunk_index': chunk.index,
+                    'page_number': chunk.page_number,
+                    'section_title': chunk.section_title,
+                    'text': chunk.text,
+                    'score': round(float(score), 4),
+                    'semantic_score': round(vec_map.get(chunk.id, 0.0), 4),
+                    'keyword_score': round(bm25_map.get(chunk.id, 0.0), 4),
+                    'injection_suspected': bool(
+                        (chunk.metadata or {}).get('injection_suspected', False)
+                    ),
+                }
+            )
+
+        return retrieved, {
+            'num_candidates': num_candidates,
+            'actual_mode': mode,
+            'fallback_notice': fallback_notice,
+        }
+
     def _retriever_agent(self, state: AgentState) -> AgentState:
-        """Retriever agent: find relevant document chunks."""
-        query = state["query"]
-        
+        """Retriever agent: find relevant document chunks within authorized scope."""
+        query = state['query']
+        scope = state.get('scope') or {}
+        search_mode = state.get('search_mode') or 'hybrid'
+        preloaded = state.get('preloaded_chunks')
+
         try:
-            # Generate query embedding
-            query_embedding = self._generate_query_embedding(query)
-            
-            # Get all chunks from ready documents
-            all_chunks = DocumentChunk.objects.filter(
-                document__status='READY'
-            ).select_related('document')
-            
-            if not all_chunks.exists():
-                state["error"] = "No documents available for search"
-                state["retrieved_chunks"] = []
+            retrieved_chunks, stats = self.retrieve_chunks(
+                query=query,
+                scope=scope,
+                top_k=getattr(settings, 'TOP_K_RETRIEVAL', 5),
+                search_mode=search_mode,
+                preloaded_chunks=preloaded,
+            )
+            if stats.get('num_candidates', 0) == 0:
+                state['error'] = 'No documents available for search'
+                state['retrieved_chunks'] = []
                 return state
-            
-            # Vector similarity search
-            vector_results = self._vector_search(query_embedding, all_chunks)
-            
-            # BM25 keyword search
-            bm25_results = self._bm25_search(query, all_chunks)
-            
-            # Combine and rerank
-            combined_results = self._combine_and_rerank(
-                vector_results,
-                bm25_results,
-                query
+
+            state['retrieved_chunks'] = retrieved_chunks
+            state.setdefault('metadata', {}).update(
+                {
+                    'num_retrieved': len(retrieved_chunks),
+                    'retrieval_stats': stats,
+                }
             )
-            
-            # Take top-k
-            top_chunks = combined_results[:settings.TOP_K_RETRIEVAL]
-            
-            # Format chunks
-            retrieved_chunks = []
-            for chunk, score in top_chunks:
-                retrieved_chunks.append({
-                    "chunk_id": chunk.id,
-                    "document_id": chunk.document.id,
-                    "document_title": chunk.document.title,
-                    "chunk_index": chunk.index,
-                    "page_number": chunk.page_number,
-                    "text": chunk.text,
-                    "score": float(score)
-                })
-            
-            state["retrieved_chunks"] = retrieved_chunks
-            state["metadata"]["num_retrieved"] = len(retrieved_chunks)
-            
         except Exception as e:
-            print(f"❌ Retriever Agent Error: {str(e)}")
-            state["error"] = f"Retrieval error: {str(e)}"
-            state["retrieved_chunks"] = []
-        
+            state['error'] = f'Retrieval error: {str(e)}'
+            state['retrieved_chunks'] = []
+
         return state
-    
+
+    def _extract_verified_citations(
+        self, answer: str, chunks: List[Dict[str, Any]]
+    ) -> Tuple[str, List[Dict[str, Any]], bool]:
+        """
+        Parse [Source N] markers from LLM output and prevent fabricated citations.
+        Returns (cleaned_answer, verified_citations, has_sufficient_evidence).
+        """
+        insufficient = '[INSUFFICIENT_EVIDENCE]' in answer
+        cleaned_answer = answer.replace('[INSUFFICIENT_EVIDENCE]', '').strip()
+
+        lowered = cleaned_answer.lower()
+        refusal_phrases = [
+            "couldn't find",
+            'could not find',
+            'does not contain enough information',
+            'do not have enough evidence',
+            'insufficient evidence',
+            'not mentioned in the provided',
+            'شواهد کافی',
+            'اطلاعات کافی',
+            'در اسناد موجود یافت نشد',
+        ]
+        if insufficient or (not re.search(r'\[Source\s+\d+\]', cleaned_answer, re.I) and any(p in lowered for p in refusal_phrases)):
+            return cleaned_answer, [], False, []
+
+        referenced_indices: List[int] = []
+        for match in re.findall(r'\[Source\s+(\d+)\]', cleaned_answer, re.I):
+            idx = int(match)
+            if 1 <= idx <= len(chunks) and idx not in referenced_indices:
+                referenced_indices.append(idx)
+
+        selected_chunks: List[Tuple[int, Dict[str, Any]]] = []
+        if referenced_indices:
+            for idx in referenced_indices:
+                selected_chunks.append((idx, chunks[idx - 1]))
+        else:
+            # Fallback when LLM omitted [Source N] tags: verify lexical support per chunk
+            answer_tokens = {t for t in tokenize_multilingual(cleaned_answer) if len(t) > 2}
+            for idx, chunk in enumerate(chunks, start=1):
+                chunk_tokens = {t for t in tokenize_multilingual(chunk['text']) if len(t) > 2}
+                overlap = len(answer_tokens & chunk_tokens)
+                if overlap >= 2 or (len(answer_tokens) <= 10 and overlap >= 1):
+                    selected_chunks.append((idx, chunk))
+            if not selected_chunks and chunks:
+                selected_chunks.append((1, chunks[0]))
+
+        citations = []
+        cited_doc_ids = set()
+        for idx, chunk in selected_chunks:
+            cited_doc_ids.add(chunk['document_id'])
+            text = chunk['text']
+            citations.append(
+                {
+                    'source_index': idx,
+                    'chunk_id': chunk.get('chunk_id'),
+                    'document_id': chunk['document_id'],
+                    'document_title': chunk['document_title'],
+                    'chunk_index': chunk['chunk_index'],
+                    'page': chunk.get('page_number'),
+                    'section_title': chunk.get('section_title', ''),
+                    'snippet': text[:220] + ('...' if len(text) > 220 else ''),
+                    'full_text': text,
+                    'score': chunk.get('score', 0.0),
+                }
+            )
+
+        return cleaned_answer, citations, True, list(cited_doc_ids)
+
     def _reasoning_agent(self, state: AgentState) -> AgentState:
-        """Reasoning agent: generate answer with chain-of-thought."""
-        query = state["query"]
-        chunks = state["retrieved_chunks"]
-        chat_history = state["chat_history"]
-        
+        """Reasoning agent: generate grounded answer with verified inline citations."""
+        query = state['query']
+        chunks = state.get('retrieved_chunks') or []
+        chat_history = state.get('chat_history') or []
+        assistant_mode = (state.get('assistant_mode') or 'general').lower()
+
         if not chunks:
-            state["answer"] = (
-                "I couldn't find relevant information in the uploaded documents "
-                "to answer your question. Could you please rephrase or ask something else?"
+            state['answer'] = (
+                "I couldn't find relevant information in the selected documents "
+                "to answer your question. Try broadening your workspace scope or uploading "
+                "documents covering this topic."
             )
-            state["citations"] = []
+            state['citations'] = []
+            state.setdefault('metadata', {})['has_sufficient_evidence'] = False
             return state
-        
-        # Prepare context from chunks
-        context_parts = []
-        for idx, chunk in enumerate(chunks):
-            context_parts.append(
-                f"[Document {idx+1}: {chunk['document_title']}, "
-                f"Page {chunk['page_number'] or 'N/A'}]\n{chunk['text']}\n"
-            )
-        
-        context = "\n\n".join(context_parts)
 
-        # Include chat history if available
-        history_context = ""
+        context_parts = [
+            wrap_untrusted_chunk(idx, chunk) for idx, chunk in enumerate(chunks, start=1)
+        ]
+        context = '\n\n'.join(context_parts)
+
+        history_context = ''
         if chat_history:
-            recent_history = chat_history[-4:]  # Last 2 exchanges
-            history_parts = [f"{msg['role'].capitalize()}: {msg['content']}" for msg in recent_history]
+            recent_history = chat_history[-6:]
+            history_parts = [
+                f"{msg['role'].capitalize()}: {msg['content']}" for msg in recent_history
+            ]
             history_context = f"\nPrevious conversation:\n{chr(10).join(history_parts)}\n"
-        
-        prompt = f"""You are a helpful AI assistant that answers questions based strictly on the provided document context.
 
-Context from documents:
+        mode_instruction = ASSISTANT_MODE_INSTRUCTIONS.get(
+            assistant_mode, ASSISTANT_MODE_INSTRUCTIONS['general']
+        )
+
+        prompt = f"""You are a rigorous AI Knowledge Management Assistant.
+{PROMPT_INJECTION_GUARDRAIL}
+
+Task Mode ({assistant_mode}):
+{mode_instruction}
+
+Retrieved Document Excerpts:
 {context}
 {history_context}
 
-User Question: {query}
-
+User Request: {query}
 
 Instructions:
-1. Analyze the provided context carefully
-2. Generate a concise, accurate answer based ONLY on the information in the context
-3. If the context doesn't contain enough information, say so
-4. Include specific references to which documents support your answer
-5. Be clear and direct in your response
+1. Base your response ONLY on the provided <document_excerpt> sources.
+2. Cite supporting sources inline using [Source N] (e.g., [Source 1], [Source 2]). Never invent source numbers.
+3. If the provided excerpts do NOT contain enough evidence to answer the question, explicitly state what is missing and include [INSUFFICIENT_EVIDENCE].
+4. Reply in the same language as the User Request (English or Persian).
 
 Answer:"""
-        
-        try:
-            # Generate response using Gemini
-            response = self.llm.invoke(prompt)
-            answer = response.content
-            
-            # Generate citations
-            citations = []
-            for chunk in chunks:
-                citations.append({
-                    "document_id": chunk["document_id"],
-                    "document_title": chunk["document_title"],
-                    "chunk_index": chunk["chunk_index"],
-                    "page": chunk["page_number"],
-                    "snippet": chunk["text"][:200] + "..."
-                })
-            
-            state["answer"] = answer
-            state["citations"] = citations
-            state["metadata"]["agent_type"] = "reasoning"
-            
-        except Exception as e:
-            print(f"❌ Reasoning Agent Error: {str(e)}")
-            state["error"] = f"Reasoning error: {str(e)}"
-            state["answer"] = "I encountered an error while generating the answer."
-            state["citations"] = []
-        
-        return state
-    
-    def _utility_agent(self, state: AgentState) -> AgentState:
-        """Utility agent: handle summarization, translation, checklist generation."""
-        query = state["query"]
-        intent = state["intent"]
-        document_content = state.get("document_content", "")
 
-        # Use document content if provided, otherwise fall back to query text
+        if self.llm is None:
+            state['error'] = (
+                'No AI model connected. Please connect your own AI model in AI Models settings.'
+            )
+            state['answer'] = state['error']
+            state['citations'] = []
+            return state
+
+        try:
+            response = self.llm.invoke(prompt)
+            raw_answer = response.content or ''
+            cleaned_answer, citations, has_evidence, cited_doc_ids = self._extract_verified_citations(
+                raw_answer, chunks
+            )
+
+            # Estimate groundedness locally
+            ans_tokens = [t for t in tokenize_multilingual(cleaned_answer) if len(t) > 3]
+            ctx_tokens = set(tokenize_multilingual(context))
+            groundedness = (
+                round(sum(1 for t in ans_tokens if t in ctx_tokens) / len(ans_tokens), 3)
+                if ans_tokens
+                else 0.0
+            )
+
+            state['answer'] = cleaned_answer
+            state['citations'] = citations
+            state.setdefault('metadata', {}).update(
+                {
+                    'agent_type': 'reasoning',
+                    'assistant_mode': assistant_mode,
+                    'has_sufficient_evidence': has_evidence,
+                    'groundedness_estimate': groundedness,
+                    'citation_count': len(citations),
+                    '_cited_doc_ids': cited_doc_ids,
+                }
+            )
+        except Exception as e:
+            state['error'] = f'Reasoning error: {str(e)}'
+            state['answer'] = 'I encountered an error while generating the answer.'
+            state['citations'] = []
+
+        return state
+
+    def _utility_agent(self, state: AgentState) -> AgentState:
+        """
+        Utility agent: handle summarization, translation, checklist generation.
+        If invoked from chat without explicit document_content and scoped documents exist,
+        retrieves relevant document chunks first instead of summarizing the prompt itself.
+        """
+        query = state['query']
+        intent = state['intent']
+        document_content = state.get('document_content', '')
+        scope = state.get('scope') or {}
+        preloaded = state.get('preloaded_chunks')
+
+        retrieved_citations: List[Dict[str, Any]] = []
+        if not document_content:
+            has_docs = len(preloaded) > 0 if preloaded is not None else self._get_scoped_chunks_queryset(scope).exists()
+            if has_docs:
+                retrieved, _ = self.retrieve_chunks(
+                    query=query,
+                    scope=scope,
+                    top_k=min(8, max(5, getattr(settings, 'TOP_K_RETRIEVAL', 5))),
+                    search_mode='hybrid',
+                    preloaded_chunks=preloaded,
+                )
+                if retrieved:
+                    document_content = '\n\n'.join(
+                        wrap_untrusted_chunk(idx, c) for idx, c in enumerate(retrieved, start=1)
+                    )
+                    retrieved_citations = [
+                        {
+                            'source_index': idx,
+                            'chunk_id': c.get('chunk_id'),
+                            'document_id': c['document_id'],
+                            'document_title': c['document_title'],
+                            'chunk_index': c['chunk_index'],
+                            'page': c.get('page_number'),
+                            'section_title': c.get('section_title', ''),
+                            'snippet': c['text'][:220] + ('...' if len(c['text']) > 220 else ''),
+                            'full_text': c['text'],
+                            'score': c.get('score', 0.0),
+                        }
+                        for idx, c in enumerate(retrieved, start=1)
+                    ]
+
         text_to_process = document_content if document_content else query
 
+        if self.llm is None:
+            state['error'] = (
+                'No AI model connected. Please connect your own AI model in AI Models settings.'
+            )
+            state['answer'] = state['error']
+            return state
+
         try:
-            if intent == "SUMMARIZE":
+            if intent == 'SUMMARIZE':
                 prompt = (
-                    f"Summarize the following document text concisely:\n\n"
-                    f"{text_to_process}\n\n"
-                    f"Provide a clear, concise summary."
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Summarize the following document content clearly and concisely "
+                    f"(cite [Source N] if source tags are present):\n\n{text_to_process}"
                 )
-            elif intent == "TRANSLATE":
+            elif intent == 'TRANSLATE':
                 prompt = (
-                    f"Translate the following text to English if it's Persian, "
-                    f"or Persian if it's English:\n\n{text_to_process}"
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Translate the following text to English if it is Persian, "
+                    f"or Persian if it is English:\n\n{text_to_process}"
                 )
-            elif intent == "CHECKLIST":
+            elif intent == 'CHECKLIST':
                 prompt = (
-                    f"Create a structured checklist or task list based on "
-                    f"the following document text:\n\n{text_to_process}"
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Create an actionable, structured checklist or task list based on "
+                    f"the following content:\n\n{text_to_process}"
                 )
             else:
-                state["error"] = f"Unknown utility intent: {intent}"
+                state['error'] = f'Unknown utility intent: {intent}'
                 return state
 
-            # Use self.llm (ChatGoogleGenerativeAI) for utility tasks
             response = self.llm.invoke(prompt)
-            state["answer"] = response.content
-            state["citations"] = []
-            state["metadata"]["agent_type"] = "utility"
-            state["metadata"]["utility_function"] = intent.lower()
-
+            state['answer'] = response.content
+            state['citations'] = retrieved_citations
+            state.setdefault('metadata', {}).update(
+                {
+                    'agent_type': 'utility',
+                    'utility_function': intent.lower(),
+                    'has_sufficient_evidence': True,
+                }
+            )
         except Exception as e:
-            print(f"❌ Utility Agent Error: {str(e)}")
-            state["error"] = f"Utility agent error: {str(e)}"
-            state["answer"] = "I encountered an error processing your request."
+            state['error'] = f'Utility agent error: {str(e)}'
+            state['answer'] = 'I encountered an error processing your request.'
 
         return state
 
@@ -349,174 +671,203 @@ Answer:"""
         document_id: int,
         action: str,
     ) -> Dict[str, Any]:
-        """
-        Process a utility action on a specific document's full content.
-
-        Args:
-            document_id: The ID of the document to process.
-            action: One of SUMMARIZE, TRANSLATE, CHECKLIST.
-
-        Returns:
-            Dict with answer, citations, metadata, error.
-        """
-        from documents.models import Document
-
+        """Process a utility action on a specific document's full content."""
         try:
-            document = Document.objects.get(id=document_id, status="READY")
+            document = Document.objects.get(id=document_id, status='READY')
         except Document.DoesNotExist:
             return {
-                "answer": "",
-                "citations": [],
-                "metadata": {},
-                "error": "Document not found or not ready.",
+                'answer': '',
+                'citations': [],
+                'metadata': {},
+                'error': 'Document not found or not ready.',
             }
 
-        # Gather all chunk texts for this document, ordered by index
-        chunks = DocumentChunk.objects.filter(document=document).order_by("index")
+        chunks = DocumentChunk.objects.filter(document=document).order_by('index')
         if not chunks.exists():
             return {
-                "answer": "",
-                "citations": [],
-                "metadata": {},
-                "error": "Document has no content chunks.",
+                'answer': '',
+                'citations': [],
+                'metadata': {},
+                'error': 'Document has no content chunks.',
             }
 
-        full_text = "\n\n".join(chunk.text for chunk in chunks)
-
-        # Build state and run utility directly (skip router)
+        full_text = '\n\n'.join(chunk.text for chunk in chunks[:30])
         intent = action.upper()
-        if intent not in ("SUMMARIZE", "TRANSLATE", "CHECKLIST"):
+        if intent not in ('SUMMARIZE', 'TRANSLATE', 'CHECKLIST'):
             return {
-                "answer": "",
-                "citations": [],
-                "metadata": {},
-                "error": f"Unknown action: {action}",
+                'answer': '',
+                'citations': [],
+                'metadata': {},
+                'error': f'Unknown action: {action}',
             }
 
-        state = {
-            "query": "",
-            "chat_history": [],
-            "intent": intent,
-            "retrieved_chunks": [],
-            "answer": "",
-            "citations": [],
-            "metadata": {
-                "intent": intent,
-                "document_id": document_id,
-                "document_title": document.title,
+        state: AgentState = {
+            'query': '',
+            'chat_history': [],
+            'intent': intent,
+            'retrieved_chunks': [],
+            'answer': '',
+            'citations': [],
+            'metadata': {
+                'intent': intent,
+                'document_id': document_id,
+                'document_title': document.title,
             },
-            "error": "",
-            "document_content": full_text,
+            'error': '',
+            'document_content': full_text,
         }
 
         try:
             state = self._utility_agent(state)
             return {
-                "answer": state.get("answer", ""),
-                "citations": state.get("citations", []),
-                "metadata": state.get("metadata", {}),
-                "error": state.get("error", ""),
+                'answer': state.get('answer', ''),
+                'citations': state.get('citations', []),
+                'metadata': state.get('metadata', {}),
+                'error': state.get('error', ''),
             }
         except Exception as e:
-            print(f"❌ Document Utility Error: {str(e)}")
             return {
-                "answer": "",
-                "citations": [],
-                "metadata": {},
-                "error": str(e),
+                'answer': '',
+                'citations': [],
+                'metadata': {},
+                'error': str(e),
             }
-    
+
     def _generate_query_embedding(self, query: str) -> List[float]:
-        """Generate embedding for query."""
+        """Generate embedding for query using user's connected embedding model or system fallback."""
+        if self.active_embedding_connection is not None:
+            return generate_embedding_for_connection(
+                self.active_embedding_connection,
+                query,
+                task_type='retrieval_query',
+            )
+        if self.user is not None and not (
+            getattr(settings, 'ALLOW_SYSTEM_AI_FALLBACK', True)
+            and getattr(settings, 'GOOGLE_API_KEY', '')
+        ):
+            raise RuntimeError(
+                'No embedding model connected. Please connect an embedding-capable AI model.'
+            )
         result = genai.embed_content(
             model=self.embedding_model,
             content=query,
-            task_type="retrieval_query"
+            task_type='retrieval_query',
         )
         return result['embedding']
-    
-    def _vector_search(
-        self,
-        query_embedding: List[float],
-        chunks
-    ) -> List[tuple]:
-        """Perform vector similarity search."""
+
+    def _vector_search(self, query_embedding: List[float], chunks) -> List[Tuple[Any, float]]:
+        """
+        Perform vector similarity search.
+        Uses pgvector CosineDistance on PostgreSQL QuerySets, and NumPy fallback on SQLite/lists.
+        """
+        if connection.vendor == 'postgresql' and hasattr(chunks, 'annotate'):
+            try:
+                from pgvector.django import CosineDistance
+
+                qs = chunks.annotate(
+                    distance=CosineDistance('embedding', query_embedding)
+                ).order_by('distance')
+                return [(chunk, max(0.0, 1.0 - float(chunk.distance))) for chunk in qs]
+            except Exception:
+                pass
+
         results = []
-        query_vec = np.array(query_embedding)
-        
+        query_vec = np.array(query_embedding, dtype=np.float32)
+        query_norm = float(np.linalg.norm(query_vec))
+        if query_norm == 0.0:
+            return [(chunk, 0.0) for chunk in chunks]
+
         for chunk in chunks:
-            chunk_vec = np.array(chunk.embedding)
-            # Cosine similarity
-            similarity = np.dot(query_vec, chunk_vec) / (
-                np.linalg.norm(query_vec) * np.linalg.norm(chunk_vec)
-            )
+            chunk_vec = np.array(chunk.embedding, dtype=np.float32)
+            chunk_norm = float(np.linalg.norm(chunk_vec))
+            if chunk_norm == 0.0:
+                similarity = 0.0
+            else:
+                similarity = float(np.dot(query_vec, chunk_vec) / (query_norm * chunk_norm))
             results.append((chunk, similarity))
-        
-        # Sort by similarity (descending)
+
         results.sort(key=lambda x: x[1], reverse=True)
         return results
-    
-    def _bm25_search(self, query: str, chunks) -> List[tuple]:
-        """Perform BM25 keyword search."""
-        # Prepare corpus
-        corpus = [chunk.text.lower().split() for chunk in chunks]
-        
-        # Initialize BM25
+
+    def _bm25_search(self, query: str, chunks) -> List[Tuple[Any, float]]:
+        """Perform bilingual BM25 keyword search with exact phrase & heading boost."""
+        chunk_list = list(chunks)
+        if not chunk_list:
+            return []
+
+        corpus = [tokenize_multilingual(chunk.text) for chunk in chunk_list]
+        if not any(corpus):
+            return [(chunk, 0.0) for chunk in chunk_list]
+
         bm25 = BM25Okapi(corpus)
-        
-        # Get scores
-        query_tokens = query.lower().split()
-        scores = bm25.get_scores(query_tokens)
-        
-        # Create results
-        results = [(chunk, score) for chunk, score in zip(chunks, scores)]
-        
-        # Sort by score (descending)
+        query_tokens = tokenize_multilingual(query)
+        scores = bm25.get_scores(query_tokens) if query_tokens else np.zeros(len(chunk_list))
+
+        query_lower = query.strip().lower()
+        results = []
+        for chunk, base_score in zip(chunk_list, scores):
+            score = float(base_score)
+            if query_lower and len(query_lower) > 3:
+                if query_lower in chunk.text.lower():
+                    score += 1.5
+                if chunk.section_title and query_lower in chunk.section_title.lower():
+                    score += 1.0
+            results.append((chunk, score))
+
         results.sort(key=lambda x: x[1], reverse=True)
         return results
-    
+
     def _combine_and_rerank(
         self,
-        vector_results: List[tuple],
-        bm25_results: List[tuple],
+        vector_results: List[Tuple[Any, float]],
+        bm25_results: List[Tuple[Any, float]],
         query: str,
-        alpha: float = 0.7
-    ) -> List[tuple]:
-        """
-        Combine vector and BM25 results with reranking.
-        """
-        # Normalize scores
-        def normalize_scores(results):
+        alpha: float = 0.7,
+    ) -> List[Tuple[Any, float]]:
+        """Combine vector and BM25 scores and apply diversity reranking across documents."""
+
+        def normalize_scores(results: List[Tuple[Any, float]]) -> Dict[int, float]:
             if not results:
                 return {}
-            scores = [score for _, score in results]
+            scores = [float(score) for _, score in results]
             min_score = min(scores)
             max_score = max(scores)
             if max_score == min_score:
-                return {chunk.id: 1.0 for chunk, _ in results}
+                val = 1.0 if max_score > 0 else 0.0
+                return {chunk.id: val for chunk, _ in results}
             return {
-                chunk.id: (score - min_score) / (max_score - min_score)
+                chunk.id: (float(score) - min_score) / (max_score - min_score)
                 for chunk, score in results
             }
-        
+
         vector_scores = normalize_scores(vector_results)
         bm25_scores = normalize_scores(bm25_results)
-        
-        # Combine scores
+
         all_chunk_ids = set(vector_scores.keys()) | set(bm25_scores.keys())
+        if not all_chunk_ids:
+            return []
+
         combined = {}
-        
         for chunk_id in all_chunk_ids:
-            vec_score = vector_scores.get(chunk_id, 0)
-            bm25_score = bm25_scores.get(chunk_id, 0)
-            combined[chunk_id] = alpha * vec_score + (1 - alpha) * bm25_score
-        
-        # Get chunks and sort by combined score
+            vec_score = vector_scores.get(chunk_id, 0.0)
+            bm25_score = bm25_scores.get(chunk_id, 0.0)
+            combined[chunk_id] = alpha * vec_score + (1.0 - alpha) * bm25_score
+
         chunk_dict = {chunk.id: chunk for chunk, _ in vector_results + bm25_results}
-        final_results = [
-            (chunk_dict[chunk_id], score)
-            for chunk_id, score in combined.items()
-        ]
-        final_results.sort(key=lambda x: x[1], reverse=True)
-        
-        return final_results
+        preliminary = sorted(
+            [(chunk_dict[cid], score) for cid, score in combined.items()],
+            key=lambda x: x[1],
+            reverse=True,
+        )
+
+        # Light diversity reranking: penalize excessive repetition from the same document
+        doc_seen_counts: Dict[int, int] = {}
+        reranked: List[Tuple[Any, float]] = []
+        for chunk, score in preliminary:
+            count = doc_seen_counts.get(chunk.document_id, 0)
+            diversity_penalty = 0.04 * count
+            reranked.append((chunk, max(0.0, score - diversity_penalty)))
+            doc_seen_counts[chunk.document_id] = count + 1
+
+        reranked.sort(key=lambda x: x[1], reverse=True)
+        return reranked

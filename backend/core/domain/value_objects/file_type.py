@@ -9,7 +9,9 @@ class FileType(str, Enum):
 
     PDF = "pdf"
     DOCX = "docx"
+    PPTX = "pptx"
     TXT = "txt"
+    MD = "md"
     JPG = "jpg"
     JPEG = "jpeg"
     PNG = "png"
@@ -29,4 +31,4 @@ class FileType(str, Enum):
 
     def is_document(self) -> bool:
         """Check if file type is a document."""
-        return self in [self.PDF, self.DOCX, self.TXT]
+        return self in [self.PDF, self.DOCX, self.PPTX, self.TXT, self.MD]

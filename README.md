@@ -1,482 +1,84 @@
-# Intelligent Document Question Answering System
+# KnowFlow AI — AI-Powered Knowledge Management Platform
 
-A multi-agent document-based Question Answering system built with **Hexagonal Architecture**, Django, React, LangChain, LangGraph, and Google Gemini AI. Now using **UV package manager** for fast and reliable dependency management.
-
-## 📋 Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Tech Stack](#tech-stack)
-- [Installation](#installation)
-- [Usage](#usage)
-- [API Documentation](#api-documentation)
-- [Testing](#testing)
-- [Development](#development)
-- [Project Structure](#project-structure)
-
-## 🔍 Overview
-
-This system enables users to upload documents (PDF, DOCX, TXT, images) and ask natural language questions. The system uses a multi-agent architecture with LangGraph to orchestrate retrieval, reasoning, and utility functions (translation, summarization, checklist generation) in both English and Persian.
-
-## ✨ Features
-
-- **Document Upload & Processing**
-  - Support for PDF, DOCX, TXT, JPG, PNG formats
-  - Automatic text extraction (OCR for images)
-  - Document chunking with overlap
-  - Vector embeddings using Google Gemini
-
-- **Multi-Agent Orchestration (LangGraph)**
-  - **Router Agent**: Classifies user intent
-  - **Retriever Agent**: Hybrid search (BM25 + vector similarity)
-  - **Reasoning Agent**: Chain-of-thought answering with citations
-  - **Utility Agent**: Translation (EN↔FA), summarization, checklist generation
-
-- **Question Answering**
-  - Natural language queries
-  - Grounded answers with document citations
-  - Conversation context awareness
-  - Fallback handling for unclear queries
-
-- **Evaluation System**
-  - Automated testing with predefined queries
-  - Performance metrics and scoring
-  - Evaluation history tracking
-
-- **Multilingual Support**
-  - Full English and Persian support
-  - Natural language utility commands
-
-## 🏗 Architecture
-
-This project follows **Hexagonal Architecture** (Ports & Adapters) for clean separation of concerns. See [HEXAGONAL_ARCHITECTURE.md](HEXAGONAL_ARCHITECTURE.md) for detailed documentation.
-
-### High-Level Overview
-
-```
-┌─────────────┐
-│   Frontend  │ (React SPA)
-│  (Port 3000)│
-└──────┬──────┘
-       │ HTTP/REST
-       │
-┌──────▼──────────────────────────────────────┐
-│      Backend (Django + Hexagonal Arch)      │
-│              (Port 8000)                     │
-│                                              │
-│  ┌────────────────────────────────────────┐ │
-│  │   API Layer (HTTP Adapters)            │ │
-│  └────────────┬───────────────────────────┘ │
-│               │                              │
-│  ┌────────────▼───────────────────────────┐ │
-│  │   Application Layer (Use Cases)        │ │
-│  └────────────┬───────────────────────────┘ │
-│               │                              │
-│  ┌────────────▼───────────────────────────┐ │
-│  │   Domain Layer (Business Logic)        │ │
-│  └────────────┬───────────────────────────┘ │
-│               │                              │
-│  ┌────────────▼───────────────────────────┐ │
-│  │   Infrastructure Layer (Adapters)      │ │
-│  │   - Django ORM Repositories            │ │
-│  │   - Gemini AI Services                 │ │
-│  │   RAG Orchestration (LangGraph)        │ │
-│  │                                        │ │
-│  │  ┌──────────┐  ┌───────────┐         │ │
-│  │  │  Router  │─►│ Retriever │         │ │
-│  │  └──────────┘  └─────┬─────┘         │ │
-│  │       │              │                │ │
-│  │       │         ┌────▼──────┐        │ │
-│  │       │         │ Reasoner  │        │ │
-│  │       │         └───────────┘        │ │
-│  │       │                              │ │
-│  │       │         ┌──────────┐        │ │
-│  │       └────────►│ Utility  │        │ │
-│  │                 └──────────┘        │ │
-│  └────────────────────────────────────┘ │
-│                                          │
-│  ┌───────────────────────────────────┐  │
-│  │   Document Processing Service     │  │
-│  │   - Text Extraction               │  │
-│  │   - Chunking                      │  │
-│  │   - Embedding Generation          │  │
-│  └───────────────────────────────────┘  │
-│                                          │
-└──────────────┬───────────────────────────┘
-               │
-    ┌──────────▼──────────┐
-    │   PostgreSQL +      │
-    │     pgvector        │
-    │    (Port 5432)      │
-    └─────────────────────┘
-```
-
-### Agent Flow
-
-```
-User Query
-    │
-    ▼
-┌─────────┐
-│ Router  │ → Classify Intent (RAG_QUERY / SUMMARIZE / TRANSLATE / CHECKLIST)
-└────┬────┘
-     │
-     ├─ RAG_QUERY ──► Retriever ──► Reasoner ──► Answer + Citations
-     │
-     └─ UTILITY ────► Utility Agent ──► Processed Result
-```
-
-## 🛠 Tech Stack
-
-### Backend
-- **Architecture**: Hexagonal Architecture (Ports & Adapters)
-- **Framework**: Django 5.0 + Django REST Framework
-- **Package Manager**: UV (fast Python package installer)
-- **AI/ML**: LangChain, LangGraph, Google Gemini APIs
-- **Database**: PostgreSQL with pgvector extension
-- **Document Processing**: PyPDF2, pdfplumber, python-docx, Google Vision API
-- **Search**: BM25 (rank-bm25) + Vector Similarity
-
-### Frontend
-- **Framework**: React 18
-- **State Management**: React Query
-- **HTTP Client**: Axios
-- **Styling**: CSS3 with responsive design
-
-### DevOps
-- **Containerization**: Docker + Docker Compose
-- **Testing**: pytest, pytest-cov
-- **Code Quality**: black, isort, flake8, pre-commit
-
-## 📦 Installation
-
-### Prerequisites
-
-- Docker & Docker Compose (or UV + Python 3.11+)
-- Google API Key (for Gemini)
-- Git
-
-> **Note**: The project now uses **UV** package manager for faster dependency management.
-
-### Setup Steps
-
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd intelligent-doc-qa
-   ```
-
-2. **Configure environment variables**
-   ```bash
-   cp backend/.env.example backend/.env
-   ```
-   
-   Edit `backend/.env` and add your Google API key:
-   ```env
-   GOOGLE_API_KEY=your-google-api-key-here
-   ```
-
-3. **Build and start services**
-   ```bash
-   docker-compose up --build
-   ```
-
-4. **Access the application**
-   - Frontend: http://localhost:3000
-   - Backend API: http://localhost:8000
-   - Admin Panel: http://localhost:8000/admin
-
-5. **Create Django superuser** (optional)
-   ```bash
-   docker-compose exec backend python manage.py createsuperuser
-   ```
-
-## 🚀 Usage
-
-### Uploading Documents
-
-1. Open the frontend at http://localhost:3000
-2. Click on the upload area or drag-and-drop files
-3. Supported formats: PDF, DOCX, TXT, JPG, PNG
-4. Wait for processing (status will update automatically)
-
-### Asking Questions
-
-1. Once documents are processed (status: READY)
-2. Type your question in the chat input
-3. Press Send or hit Enter
-4. View the answer with document citations
-
-### Using Utility Functions
-
-All utility functions are triggered via natural language:
-
-**Summarization**:
-```
-"Summarize this document"
-"خلاصه این متن را بده"
-```
-
-**Translation**:
-```
-"Translate this to Persian"
-"به انگلیسی ترجمه کن"
-```
-
-**Checklist**:
-```
-"Create a checklist from this content"
-"از این سند چک‌لیست بساز"
-```
-
-## 📚 API Documentation
-
-### Documents API
-
-**Upload Document**
-```http
-POST /api/documents/upload/
-Content-Type: multipart/form-data
-
-{
-  "file": <binary>,
-  "title": "Optional Title",
-  "language": "en"
-}
-```
-
-**List Documents**
-```http
-GET /api/documents/
-```
-
-**Get Document Details**
-```http
-GET /api/documents/{id}/
-```
-
-### Chat API
-
-**Create Session**
-```http
-POST /api/chat/sessions/
-{
-  "title": "My Chat Session"
-}
-```
-
-**Send Message**
-```http
-POST /api/chat/sessions/{id}/messages/
-{
-  "content": "What is the main topic of the document?"
-}
-```
-
-**Response Format**:
-```json
-{
-  "answer": "The main topic is...",
-  "citations": [
-    {
-      "document_id": 1,
-      "document_title": "Report.pdf",
-      "chunk_index": 5,
-      "page": 3,
-      "snippet": "..."
-    }
-  ],
-  "session_id": 1,
-  "message_id": 10,
-  "metadata": {...}
-}
-```
-
-### Evaluation API
-
-**Run Evaluation**
-```http
-POST /api/evaluation/runs/run/
-{
-  "run_name": "Test Run 1",
-  "test_query_ids": [1, 2, 3]
-}
-```
-
-**Get Evaluation Results**
-```http
-GET /api/evaluation/runs/
-```
-
-## 🧪 Testing
-
-### Running Tests
-
-**All tests with coverage**:
-```bash
-docker-compose exec backend pytest
-```
-
-**Specific app tests**:
-```bash
-docker-compose exec backend pytest documents/
-docker-compose exec backend pytest chat/
-docker-compose exec backend pytest evaluation/
-docker-compose exec backend pytest rag/
-```
-
-**Coverage report**:
-```bash
-docker-compose exec backend pytest --cov-report=html
-```
-
-View HTML coverage report: `backend/htmlcov/index.html`
-
-### Pre-commit Hooks
-
-**Install pre-commit hooks**:
-```bash
-pip install pre-commit
-pre-commit install
-```
-
-**Run manually**:
-```bash
-pre-commit run --all-files
-```
-
-## 💻 Development
-
-### Backend Development
-
-```bash
-# Enter backend container
-docker-compose exec backend bash
-
-# Run migrations
-python manage.py migrate
-
-# Create migrations
-python manage.py makemigrations
-
-# Run development server
-python manage.py runserver 0.0.0.0:8000
-```
-
-### Frontend Development
-
-```bash
-# Enter frontend container
-docker-compose exec frontend sh
-
-# Install dependencies
-npm install
-
-# Start development server
-npm start
-```
-
-### Code Quality
-
-The project enforces code quality through:
-- **black**: Code formatting
-- **isort**: Import sorting
-- **flake8**: Linting
-- **pre-commit**: Automated checks
-
-## 📁 Project Structure (Hexagonal Architecture)
-
-```
-intelligent-doc-qa/
-├── backend/
-│   ├── core/                # Core business logic (hexagonal)
-│   │   ├── domain/          # Domain entities & value objects
-│   │   │   ├── entities/    # Document, Chunk, Chat entities
-│   │   │   ├── value_objects/  # Status, FileType, Embedding
-│   │   │   ├── services/    # Domain services
-│   │   │   └── exceptions.py
-│   │   ├── application/     # Use cases & ports
-│   │   │   ├── use_cases/   # UploadDocument, ProcessDocument, AskQuestion
-│   │   │   ├── dto/         # Data Transfer Objects
-│   │   │   └── ports/       # Interfaces (repositories, services)
-│   │   └── infrastructure/  # Adapters
-│   │       ├── adapters/    # Repository & service implementations
-│   │       │   ├── repositories/  # Django ORM adapters
-│   │       │   ├── services/      # Gemini, text extractors
-│   │       │   └── rag/           # LangGraph orchestrator
-│   │       └── persistence/ # Django models
-│   ├── api/                 # HTTP adapters
-│   │   └── v1/              # API v1 endpoints
-│   ├── config/              # Django settings
-│   ├── documents/           # Legacy app (kept for migrations)
-│   ├── chat/                # Legacy app (kept for migrations)
-│   ├── evaluation/          # Evaluation app
-│   ├── rag/                 # Legacy RAG (wrapped by adapter)
-│   ├── manage.py
-│   ├── pyproject.toml       # UV dependencies
-│   ├── uv.lock              # Locked dependencies
-│   ├── Dockerfile           # Updated for UV
-│   └── pytest.ini
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── services/
-│   │   ├── App.js
-│   │   └── index.js
-│   ├── package.json
-│   └── Dockerfile
-├── docker-compose.yml
-├── .pre-commit-config.yaml
-└── README.md
-```
-
-## 🔧 Configuration
-
-### Environment Variables
-
-Key environment variables (see `backend/.env.example`):
-
-- `GOOGLE_API_KEY`: Google Gemini API key (required)
-- `CHUNK_SIZE`: Text chunk size (default: 800)
-- `CHUNK_OVERLAP`: Chunk overlap size (default: 200)
-- `TOP_K_RETRIEVAL`: Number of chunks to retrieve (default: 5)
-- `SIMILARITY_THRESHOLD`: Minimum similarity score (default: 0.7)
-
-### Chunking Parameters
-
-Adjust in `backend/.env`:
-```env
-CHUNK_SIZE=800
-CHUNK_OVERLAP=200
-```
-
-### Retrieval Parameters
-
-```env
-TOP_K_RETRIEVAL=5
-SIMILARITY_THRESHOLD=0.7
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Run tests and pre-commit hooks
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 🙏 Acknowledgments
-
-- Built with LangChain and LangGraph
-- Powered by Google Gemini AI
-- PostgreSQL with pgvector extension
+An evolved, commercial-grade **AI-Powered Knowledge Management Platform** built on **Hexagonal Architecture**, **Django 5 + DRF**, **React 18**, **LangChain / LangGraph**, **PostgreSQL 16 + pgvector**, and **Google Gemini AI** (supporting English and Persian / فارسی).
 
 ---
 
-For questions or issues, please open a GitHub issue.
+## Overview
+
+KnowFlow AI transforms raw documents into a collaborative, searchable, interconnected knowledge base:
+
+- **Workspace & Team Collaboration**: Independent personal and team workspaces with role-based access control (`OWNER`, `ADMIN`, `EDITOR`, `VIEWER`), hierarchical Collections, email/username invitations, threaded document comments, shared AI chat sessions, audit activity logs, and a live notification center.
+- **Intelligent Document Management & Processing**: Drag & drop multi-file upload for `PDF`, `DOCX`, `PPTX`, `TXT`, `Markdown`, and images (`JPG`, `JPEG`, `PNG`). Features page-aware and heading-aware chunking, scanned PDF/image multimodal OCR, SHA-256 duplicate detection, document version history with line-by-line diff comparison, and non-blocking background processing.
+- **Advanced Hybrid Retrieval & AI Assistant**: Scoped retrieval combining `pgvector` cosine similarity (or NumPy fallback) + bilingual English/Persian BM25 + cross-document diversity reranking. Multi-mode assistant (`Q&A`, `Summarize`, `Explain`, `Extract`, `Compare`, `Definitions`, `Methods & Results`, `Generate Notes`) with verified `[Source N]` citations, clickable source inspection, explicit `[INSUFFICIENT_EVIDENCE]` reporting, and prompt-injection guardrails.
+- **Standalone Advanced Search**: Hybrid, semantic, and keyword search with workspace, collection, file-type, tag, and date filters plus surrounding context expansion.
+- **Multi-Document Comparison**: Side-by-side comparison matrix covering similarities, differences, methods, findings, strengths/limitations, and verified contradictions.
+- **Structured Knowledge Extraction & Interactive Knowledge Graph**: Extract `PERSON`, `CONCEPT`, `METHOD`, `ALGORITHM`, `METRIC_DATE`, `FINDING`, `PRO_CON`, and `DEFINITION` entities with directed relationships and explore them in an interactive SVG Knowledge Graph.
+- **Notes & Personal Knowledge Base**: Markdown notes, hierarchical knowledge pages, 1-click saving of AI answers and extracted insights, document linking, and bidirectional note-to-note linking.
+- **Deep Research Mode & Smart Learning Mode**: Synthesize cited multi-document research reports and generate educational summaries, interactive flip flashcards, practice questions, and graded quizzes.
+- **Knowledge Analytics & AI Quality Evaluation**: Track frequent topics, most-cited documents, unanswered evidence-gap questions, live telemetry, and side-by-side evaluation run comparisons across system versions.
+
+---
+
+## Quick Start
+
+### Option 1: Docker Compose (PostgreSQL + pgvector + Backend + Frontend)
+
+```bash
+cp backend/.env.example backend/.env
+# Add your GOOGLE_API_KEY to backend/.env
+docker-compose up --build
+```
+
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:8000`
+- Django Admin: `http://localhost:8000/admin`
+
+### Option 2: Local Development (SQLite Standalone)
+
+**Backend:**
+```bash
+cd backend
+cp .env.example .env
+# Set DB_ENGINE=sqlite in .env (or pass DB_ENGINE=sqlite)
+DB_ENGINE=sqlite .venv/bin/python manage.py migrate
+DB_ENGINE=sqlite .venv/bin/python manage.py runserver 0.0.0.0:8000
+```
+
+**Frontend:**
+```bash
+cd frontend
+npm install
+npm start
+```
+
+---
+
+## Key API Endpoints
+
+All endpoints are exposed under both `/api/...` and `/api/v1/...`:
+
+| Area | Endpoints |
+|------|-----------|
+| **Auth & Profile** | `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/refresh/`, `POST /api/auth/demo/`, `GET/PATCH /api/auth/me/` |
+| **Workspaces & RBAC** | `CRUD /api/workspaces/`, `GET /api/workspaces/{id}/members/`, `POST /api/workspaces/{id}/invite/`, `POST /api/invitations/{token}/respond/`, `CRUD /api/workspaces/{id}/collections/`, `GET /api/workspaces/{id}/activities/` |
+| **Notifications** | `GET /api/notifications/`, `POST /api/notifications/{id}/read/`, `POST /api/notifications/mark-all-read/` |
+| **Documents** | `POST /api/documents/upload/` (single or multi-file), `GET/PATCH/DELETE /api/documents/{id}/`, `GET /api/documents/{id}/content/`, `POST /api/documents/{id}/reprocess/`, `GET/POST /api/documents/{id}/versions/`, `GET /api/documents/{id}/versions/compare/`, `GET/POST /api/documents/{id}/comments/`, `CRUD /api/documents/tags/` |
+| **AI Chat** | `CRUD /api/chat/sessions/`, `GET/POST /api/chat/sessions/{id}/messages/`, `POST /api/chat/sessions/{id}/share/`, `POST /api/chat/messages/{id}/feedback/`, `POST /api/chat/messages/{id}/save-note/` |
+| **Knowledge & Search** | `GET /api/knowledge/dashboard/`, `GET/POST /api/knowledge/search/`, `POST /api/knowledge/extract/`, `GET /api/knowledge/graph/`, `CRUD /api/knowledge/notes/`, `POST /api/knowledge/notes/{id}/link-note/`, `CRUD /api/knowledge/comparisons/`, `POST /api/knowledge/research/run/`, `POST /api/knowledge/learning/generate/`, `POST /api/knowledge/learning/{id}/submit-quiz/`, `GET /api/knowledge/analytics/` |
+| **Evaluation** | `CRUD /api/evaluation/test-queries/`, `POST /api/evaluation/runs/run/`, `GET /api/evaluation/runs/compare/`, `GET /api/evaluation/runs/live-metrics/` |
+
+---
+
+## Testing
+
+```bash
+cd backend
+.venv/bin/pytest --no-cov -v
+```
+
+Frontend production build check:
+```bash
+cd frontend
+CI=true npm run build
+```

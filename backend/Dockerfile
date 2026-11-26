@@ -30,11 +30,13 @@ COPY config ./config
 COPY core ./core
 COPY documents ./documents
 COPY evaluation ./evaluation
+COPY knowledge ./knowledge
 COPY rag ./rag
+COPY workspaces ./workspaces
 COPY manage.py .
 
 # Install Python dependencies using uv
-RUN uv sync --frozen --no-dev
+RUN uv sync --no-dev
 
 # Copy remaining project files
 COPY . .

@@ -32,22 +32,25 @@ services:
       - media_files:/app/media
     ports:
       - "8000:8000"
+    env_file:
+      - ./backend/.env
     environment:
-      - DEBUG=True
-      - SECRET_KEY=dev-secret-key-change-in-production
+      - DEBUG=${DEBUG:-True}
+      - SECRET_KEY=${SECRET_KEY:-dev-secret-key-change-in-production}
+      - DB_ENGINE=postgresql
       - DB_NAME=docqa_db
       - DB_USER=docqa_user
       - DB_PASSWORD=docqa_password
       - DB_HOST=db
       - DB_PORT=5432
-      - GOOGLE_API_KEY=AIzaSyCk1AyKeC7hSYMtEUiGE0xBxFAWpB7vyIw
-      - GEMINI_MODEL=gemini-2.5-flash
-      - GEMINI_EMBEDDING_MODEL=models/text-embedding-004
-      - CHUNK_SIZE=800
-      - CHUNK_OVERLAP=200
-      - TOP_K_RETRIEVAL=5
-      - SIMILARITY_THRESHOLD=0.7
-      - CORS_ALLOW_ALL_ORIGINS=True
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - GEMINI_EMBEDDING_MODEL=${GEMINI_EMBEDDING_MODEL:-models/text-embedding-004}
+      - CHUNK_SIZE=${CHUNK_SIZE:-800}
+      - CHUNK_OVERLAP=${CHUNK_OVERLAP:-200}
+      - TOP_K_RETRIEVAL=${TOP_K_RETRIEVAL:-5}
+      - SIMILARITY_THRESHOLD=${SIMILARITY_THRESHOLD:-0.45}
+      - CORS_ALLOW_ALL_ORIGINS=${CORS_ALLOW_ALL_ORIGINS:-True}
     depends_on:
       db:
         condition: service_healthy
