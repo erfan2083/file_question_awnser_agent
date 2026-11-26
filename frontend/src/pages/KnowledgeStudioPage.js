@@ -195,7 +195,20 @@ const KnowledgeStudioPage = () => {
           {entries.length === 0 ? (
             <div className="card empty-state">
               <h3>No structured knowledge extracted yet</h3>
-              <p>Click "Extract Knowledge" above to analyze your documents.</p>
+              {readyDocs.length === 0 ? (
+                <>
+                  <p>Upload and index at least one Ready document before extracting entities and relationships.</p>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginTop: '0.75rem' }}
+                    onClick={() => navigate('/documents')}
+                  >
+                    Manage &amp; Upload Documents
+                  </button>
+                </>
+              ) : (
+                <p>Click "Extract Knowledge" above to analyze your documents.</p>
+              )}
             </div>
           ) : (
             <div className="grid-3">

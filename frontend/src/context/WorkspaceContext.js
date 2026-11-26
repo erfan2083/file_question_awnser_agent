@@ -60,7 +60,7 @@ export const WorkspaceProvider = ({ children }) => {
     }
   };
 
-  const myRole = activeWorkspace?.my_role || 'VIEWER';
+  const myRole = activeWorkspace?.my_role || (loading ? '...' : 'VIEWER');
   const canEdit = ['OWNER', 'ADMIN', 'EDITOR'].includes(myRole);
   const isAdmin = ['OWNER', 'ADMIN'].includes(myRole);
   const isOwner = myRole === 'OWNER';

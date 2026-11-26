@@ -1014,6 +1014,7 @@ class KnowledgeAnalyticsView(APIView):
                 'unanswered_questions': unanswered_questions[:25],
                 'totals': {
                     'documents': docs_qs.count(),
+                    'ready_documents': docs_qs.filter(status='READY').count(),
                     'searches': search_logs.count(),
                     'conversations': chat_sessions.count(),
                     'knowledge_entries': entries_qs.count(),

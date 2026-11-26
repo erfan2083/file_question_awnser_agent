@@ -4,8 +4,9 @@ Covers models, views, serializers, and services.
 """
 
 import pytest
-from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
 from rest_framework import status
 from unittest.mock import patch, MagicMock
 import json
@@ -325,6 +326,47 @@ class TestDocumentViews:
         data = response.json()
         assert data['title'] == 'Test Upload'
         assert data['file_type'] == 'txt'
+
+    @override_settings(FILE_UPLOAD_MAX_MEMORY_SIZE=1024)
+    @patch('documents.views.DocumentProcessor')
+    def test_upload_temporary_uploaded_file_via_files_field(self, mock_processor, api_client):
+        """Large uploads (> FILE_UPLOAD_MAX_MEMORY_SIZE) using 'files' must not fail on copy()."""
+        mock_processor.return_value.process_document.return_value = True
+        large_pdf = SimpleUploadedFile(
+            'large_report.pdf',
+            b'%PDF-1.4\n' + b'A' * 4096,
+            content_type='application/pdf',
+        )
+
+        response = api_client.post(
+            '/api/documents/upload/',
+            {'files': [large_pdf]},
+            format='multipart',
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        data = response.json()
+        assert data['title'] == 'large_report.pdf'
+        assert data['file_type'] == 'pdf'
+
+    @patch('documents.views.DocumentProcessor')
+    def test_upload_long_filename_truncates_title(self, mock_processor, api_client):
+        """Filenames longer than 100/255 chars upload cleanly with title truncated to 255 chars."""
+        mock_processor.return_value.process_document.return_value = True
+        long_name = ('a' * 270) + '.txt'
+        txt_file = SimpleUploadedFile(
+            long_name, b'Long filename content', content_type='text/plain'
+        )
+
+        response = api_client.post(
+            '/api/documents/upload/',
+            {'files': [txt_file]},
+            format='multipart',
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        data = response.json()
+        assert len(data['title']) == 255
     
     @patch('documents.views.DocumentProcessor')
     def test_reprocess_failed_document(self, mock_processor, api_client, sample_document_failed):

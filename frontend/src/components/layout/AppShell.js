@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -20,7 +20,7 @@ import {
   StickyNote,
   Sun,
 } from 'lucide-react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from 'react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -46,6 +46,7 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
   const { isDark, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -53,10 +54,15 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
 
+  useEffect(() => {
+    setNotifOpen(false);
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
   const { data: notifData, refetch: refetchNotifs } = useQuery(
     ['notifications'],
     () => notificationsApi.list().then((res) => res.data),
-    { refetchInterval: 20000 }
+    { enabled: Boolean(user), refetchInterval: 20000 }
   );
 
   const notifications = notifData?.results || [];

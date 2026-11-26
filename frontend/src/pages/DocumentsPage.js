@@ -25,7 +25,7 @@ const STATUS_BADGE = {
 };
 
 const DocumentsPage = () => {
-  const { activeWorkspace, collections, canEdit, refreshCollections } = useWorkspace();
+  const { activeWorkspace, collections, canEdit, refreshCollections, refreshWorkspaces } = useWorkspace();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -86,8 +86,17 @@ const DocumentsPage = () => {
       showToast(`Uploaded ${res.data.count || 1} document(s).`, 'success');
       queryClient.invalidateQueries('documents');
       queryClient.invalidateQueries('dashboard');
+      refreshWorkspaces();
+      refreshCollections();
     } catch (err) {
-      showToast(err.response?.data?.file?.[0] || 'Upload failed', 'error');
+      const data = err.response?.data;
+      const filesErr = Array.isArray(data?.files)
+        ? data.files[0]
+        : data?.files && typeof data.files === 'object'
+        ? Object.values(data.files).flat()[0]
+        : null;
+      const detail = filesErr || data?.file?.[0] || data?.error || data?.detail || 'Upload failed';
+      showToast(String(detail), 'error');
     } finally {
       setUploading(false);
     }
@@ -100,9 +109,14 @@ const DocumentsPage = () => {
       await workspacesApi.createCollection(activeWorkspace.id, { name: newColName.trim() });
       setNewColName('');
       refreshCollections();
+      refreshWorkspaces();
       showToast('Collection created.', 'success');
-    } catch {
-      showToast('Could not create collection.', 'error');
+    } catch (err) {
+      const msg =
+        err.response?.data?.error ||
+        err.response?.data?.name?.[0] ||
+        'Could not create collection.';
+      showToast(String(msg), 'error');
     }
   };
 
@@ -123,6 +137,9 @@ const DocumentsPage = () => {
       await documentsApi.delete(doc.id);
       showToast(`Deleted "${doc.title}"`, 'success');
       queryClient.invalidateQueries('documents');
+      queryClient.invalidateQueries('dashboard');
+      refreshWorkspaces();
+      refreshCollections();
     } catch {
       showToast('Delete failed.', 'error');
     }
@@ -133,6 +150,7 @@ const DocumentsPage = () => {
       await documentsApi.reprocess(doc.id, doc.status === 'READY');
       showToast('Reprocessing triggered.', 'info');
       queryClient.invalidateQueries('documents');
+      refreshWorkspaces();
     } catch (err) {
       showToast(err.response?.data?.error || 'Reprocess failed', 'error');
     }
@@ -151,6 +169,8 @@ const DocumentsPage = () => {
       });
       setEditingDoc(null);
       queryClient.invalidateQueries('documents');
+      refreshCollections();
+      refreshWorkspaces();
       showToast('Document updated.', 'success');
     } catch {
       showToast('Update failed.', 'error');

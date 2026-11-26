@@ -74,6 +74,12 @@ class LoginSerializer(serializers.Serializer):
 class CollectionSerializer(serializers.ModelSerializer):
     """Serializer for workspace collections."""
 
+    parent = serializers.PrimaryKeyRelatedField(
+        queryset=Collection.objects.all(),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
     document_count = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
 

@@ -121,6 +121,26 @@ class TestWorkspaceRBACAndIsolation:
         f3 = SimpleUploadedFile('allowed.txt', b'Editor upload succeeds now', content_type='text/plain')
         assert second_client.post('/api/documents/upload/', {'file': f3, 'workspace_id': ws_id}, format='multipart').status_code == status.HTTP_201_CREATED
 
+    def test_create_workspace_collection_without_parent_and_reject_duplicate(self, api_client):
+        ws_resp = api_client.post('/api/workspaces/', {'name': 'Collections Space'}, format='json')
+        ws_id = ws_resp.json()['id']
+
+        c1 = api_client.post(
+            f'/api/workspaces/{ws_id}/collections/',
+            {'name': 'QA Collection'},
+            format='json',
+        )
+        assert c1.status_code == status.HTTP_201_CREATED
+        assert c1.json()['name'] == 'QA Collection'
+        assert c1.json()['parent'] is None
+
+        dup = api_client.post(
+            f'/api/workspaces/{ws_id}/collections/',
+            {'name': 'qa collection'},
+            format='json',
+        )
+        assert dup.status_code == status.HTTP_400_BAD_REQUEST
+
 
 @pytest.mark.django_db
 class TestFileValidationDuplicateAndInjectionSecurity:

@@ -965,6 +965,8 @@ textarea:focus-visible {
   border-radius: var(--radius-lg);
   padding: 1.2rem 1.3rem;
   box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular-top);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .interactive-card {
@@ -1017,7 +1019,7 @@ textarea:focus-visible {
 
 .split-layout {
   display: grid;
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: 236px minmax(0, 1fr);
   gap: 1.15rem;
   align-items: start;
 }
@@ -1073,6 +1075,8 @@ textarea:focus-visible {
   background: var(--bg-subtle);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .highlight-banner {
@@ -1089,6 +1093,8 @@ textarea:focus-visible {
 
 .divider-row {
   border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .divider-top {
@@ -1310,12 +1316,14 @@ textarea:focus-visible {
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
   font-weight: 600;
+  overflow-wrap: normal;
 }
 
 .data-table td {
   padding: 0.72rem 0.85rem;
   border-bottom: 1px solid var(--border-subtle);
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
 
 /* Tabs, Segmented Control & Pills */
@@ -1439,6 +1447,8 @@ textarea:focus-visible {
   width: 348px;
   max-height: 420px;
   overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
   background: var(--bg-glass);
   backdrop-filter: saturate(180%) blur(24px);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
@@ -1642,12 +1652,17 @@ textarea:focus-visible {
   display: none;
 }
 
+@media (max-width: 1120px) {
+  .split-layout,
+  .split-layout-end {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 960px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
   .grid-2 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
-  .split-layout,
-  .split-layout-end { grid-template-columns: 1fr; }
   .chat-layout { grid-template-columns: 1fr; height: auto; }
   .mobile-menu-btn { display: inline-flex; }
   .sidebar-scrim {

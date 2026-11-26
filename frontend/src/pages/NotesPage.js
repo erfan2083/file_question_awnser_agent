@@ -196,7 +196,7 @@ const NotesPage = () => {
             )}
           </div>
 
-          <div className="grid-3">
+          <div className="grid-2">
             <div className="form-group">
               <label className="form-label">Title</label>
               <input
@@ -216,6 +216,9 @@ const NotesPage = () => {
                 placeholder="e.g. Architecture, Literature"
               />
             </div>
+          </div>
+
+          <div className="grid-2">
             <div className="form-group">
               <label className="form-label">Type</label>
               <select
@@ -229,20 +232,19 @@ const NotesPage = () => {
                 <option value="extracted_insight">Extracted Insight</option>
               </select>
             </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Linked Source Document</label>
-            <select
-              className="select"
-              value={draft.linked_document}
-              onChange={(e) => setDraft({ ...draft, linked_document: e.target.value })}
-            >
-              <option value="">None</option>
-              {docs.map((d) => (
-                <option key={d.id} value={d.id}>{d.title}</option>
-              ))}
-            </select>
+            <div className="form-group">
+              <label className="form-label">Linked Source Document</label>
+              <select
+                className="select"
+                value={draft.linked_document}
+                onChange={(e) => setDraft({ ...draft, linked_document: e.target.value })}
+              >
+                <option value="">None</option>
+                {docs.map((d) => (
+                  <option key={d.id} value={d.id}>{d.title}</option>
+                ))}
+              </select>
+            </div>
           </div>
 
           <div className="form-group">

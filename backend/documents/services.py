@@ -98,8 +98,10 @@ class DocumentProcessor:
 
         self.chunk_size = getattr(settings, 'CHUNK_SIZE', 800)
         self.chunk_overlap = getattr(settings, 'CHUNK_OVERLAP', 200)
-        self.embedding_model = getattr(settings, 'GEMINI_EMBEDDING_MODEL', 'models/text-embedding-004')
-        self.vision_model = getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash')
+        self.embedding_model = getattr(
+            settings, 'GEMINI_EMBEDDING_MODEL', 'models/gemini-embedding-001'
+        )
+        self.vision_model = getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
         # Initialize text splitter
         self.text_splitter = RecursiveCharacterTextSplitter(
@@ -143,6 +145,25 @@ class DocumentProcessor:
 
             chunk_specs = self._chunk_sections(sections)
 
+            # Persist version snapshot as soon as text extraction succeeds so v1/diff work even if embedding fails
+            version_num = document.current_version or 1
+            DocumentVersion.objects.update_or_create(
+                document=document,
+                version_number=version_num,
+                defaults={
+                    'file_path': document.file_path,
+                    'file_size': document.file_size,
+                    'file_hash': document.file_hash,
+                    'change_note': change_note or (
+                        'Initial upload' if version_num == 1 else f'Version {version_num}'
+                    ),
+                    'content_snapshot': full_text[:250000],
+                    'num_pages': num_pages,
+                    'num_chunks': len(chunk_specs),
+                    'uploaded_by': actor or document.uploaded_by,
+                },
+            )
+
             document.processing_progress = 70
             document.processing_stage = 'embedding'
             document.save(update_fields=['processing_progress', 'processing_stage'])
@@ -164,25 +185,6 @@ class DocumentProcessor:
             document.processed_at = timezone.now()
             document.error_message = None
             document.save()
-
-            # Ensure version snapshot exists for current_version
-            version_num = document.current_version or 1
-            DocumentVersion.objects.update_or_create(
-                document=document,
-                version_number=version_num,
-                defaults={
-                    'file_path': document.file_path,
-                    'file_size': document.file_size,
-                    'file_hash': document.file_hash,
-                    'change_note': change_note or (
-                        'Initial upload' if version_num == 1 else f'Version {version_num}'
-                    ),
-                    'content_snapshot': full_text[:250000],
-                    'num_pages': num_pages,
-                    'num_chunks': len(chunk_specs),
-                    'uploaded_by': actor or document.uploaded_by,
-                },
-            )
 
             log_activity(
                 action_type='DOCUMENT_PROCESSED',
@@ -682,11 +684,26 @@ class DocumentProcessor:
             raise RuntimeError(
                 'No embedding model connected. Please connect an embedding-capable AI model in AI Models settings.'
             )
-        result = genai.embed_content(
-            model=self.embedding_model,
-            content=text,
-            task_type='retrieval_document',
-        )
+        if 'gemini-embedding' in (self.embedding_model or ''):
+            try:
+                result = genai.embed_content(
+                    model=self.embedding_model,
+                    content=text,
+                    task_type='retrieval_document',
+                    output_dimensionality=768,
+                )
+            except TypeError:
+                result = genai.embed_content(
+                    model=self.embedding_model,
+                    content=text,
+                    task_type='retrieval_document',
+                )
+        else:
+            result = genai.embed_content(
+                model=self.embedding_model,
+                content=text,
+                task_type='retrieval_document',
+            )
         return result['embedding']
 
     def _save_chunks(self, document: Document, chunks: List[str]) -> None:

@@ -42,7 +42,7 @@ def _get_llm(
     if not getattr(settings, 'GOOGLE_API_KEY', ''):
         return None
     return ChatGoogleGenerativeAI(
-        model=getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'),
+        model=getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'),
         google_api_key=settings.GOOGLE_API_KEY,
         temperature=temperature,
         transport='rest',

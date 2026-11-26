@@ -441,3 +441,29 @@ class TestChatIntegration:
             )
             
             assert response.status_code == status.HTTP_200_OK
+
+    @patch('chat.views.RAGOrchestrator')
+    def test_send_message_accepts_null_and_empty_document_ids(
+        self, mock_rag, api_client, sample_chat_session
+    ):
+        """Clearing document filter chips sends null or [] document_ids and must not 400."""
+        mock_rag.return_value.process_query.return_value = {
+            'answer': 'Unscoped workspace answer.',
+            'citations': [],
+            'metadata': {'intent': 'RAG_QUERY'},
+            'error': '',
+        }
+
+        resp_null = api_client.post(
+            f'/api/chat/sessions/{sample_chat_session.id}/messages/',
+            {'content': 'Hello', 'document_ids': None},
+            format='json',
+        )
+        assert resp_null.status_code == status.HTTP_200_OK
+
+        resp_empty = api_client.post(
+            f'/api/chat/sessions/{sample_chat_session.id}/messages/',
+            {'content': 'Hello again', 'document_ids': []},
+            format='json',
+        )
+        assert resp_empty.status_code == status.HTTP_200_OK

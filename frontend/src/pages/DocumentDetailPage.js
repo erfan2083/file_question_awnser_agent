@@ -20,7 +20,7 @@ const DocumentDetailPage = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { activeWorkspace, canEdit } = useWorkspace();
+  const { activeWorkspace, canEdit, refreshWorkspaces } = useWorkspace();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
 
@@ -99,6 +99,9 @@ const DocumentDetailPage = () => {
       setNewVersionFile(null);
       setChangeNote('');
       queryClient.invalidateQueries(['doc-content', id]);
+      queryClient.invalidateQueries('documents');
+      queryClient.invalidateQueries('dashboard');
+      refreshWorkspaces?.();
     } catch (err) {
       showToast(err.response?.data?.error || 'Version upload failed', 'error');
     }
@@ -328,6 +331,7 @@ const DocumentDetailPage = () => {
                 <div className="form-label">Upload New Version</div>
                 <input
                   type="file"
+                  accept=".pdf,.docx,.pptx,.txt,.md,.jpg,.jpeg,.png"
                   className="input"
                   style={{ marginTop: '0.35rem', marginBottom: '0.5rem' }}
                   onChange={(e) => setNewVersionFile(e.target.files[0])}

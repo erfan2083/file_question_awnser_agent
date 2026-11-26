@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from 'react-query';
 import { authApi } from '../services/api';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [pendingInvitations, setPendingInvitations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -22,11 +24,13 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       localStorage.removeItem('kf_access_token');
       localStorage.removeItem('kf_refresh_token');
+      queryClient.cancelQueries();
+      queryClient.clear();
       setUser(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     loadProfile();
@@ -78,6 +82,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('kf_access_token');
     localStorage.removeItem('kf_refresh_token');
     localStorage.removeItem('kf_workspace_id');
+    queryClient.cancelQueries();
+    queryClient.clear();
     setUser(null);
     setPendingInvitations([]);
   };

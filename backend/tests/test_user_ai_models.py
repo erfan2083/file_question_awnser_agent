@@ -230,3 +230,36 @@ class TestMultiProviderRuntimeAndOrchestration:
             chat_c, emb_c = resolve_user_ai_connections(second_user)
             assert chat_c is None
             assert emb_c is None
+
+    @patch('rag.providers.requests.post')
+    def test_gemini_chat_and_embedding_fallback_on_404_or_503(self, mock_post, test_user):
+        gem_conn = UserAIModelConnection(
+            user=test_user,
+            name='Legacy Gemini',
+            provider='gemini',
+            base_url='https://generativelanguage.googleapis.com/v1beta',
+            chat_model='gemini-2.5-flash',
+            embedding_model='models/text-embedding-004',
+        )
+        gem_conn.set_api_key('AIzaTestFallbackKey12345')
+        gem_conn.save()
+
+        # Primary 404 -> fallback 503 -> next fallback 200
+        mock_post.side_effect = [
+            MagicMock(ok=False, status_code=404, json=lambda: {'error': {'message': 'not found'}}, text='not found'),
+            MagicMock(ok=False, status_code=503, json=lambda: {'error': {'message': 'busy'}}, text='busy'),
+            MagicMock(ok=True, status_code=200, json=lambda: {'candidates': [{'content': {'parts': [{'text': 'Fallback OK'}]}}]}),
+        ]
+        out = UnifiedChatLLM(gem_conn).invoke('Hi')
+        assert out.content == 'Fallback OK'
+        assert mock_post.call_count == 3
+
+        # Embedding: primary 404 -> gemini-embedding-001 200
+        mock_post.reset_mock()
+        mock_post.side_effect = [
+            MagicMock(ok=False, status_code=404, json=lambda: {'error': {'message': 'not found'}}, text='not found'),
+            MagicMock(ok=True, status_code=200, json=lambda: {'embedding': {'values': [0.5] * 768}}),
+        ]
+        vec = generate_embedding_for_connection(gem_conn, 'hello')
+        assert len(vec) == 768
+        assert 'models/gemini-embedding-001:embedContent' in mock_post.call_args_list[1][0][0]

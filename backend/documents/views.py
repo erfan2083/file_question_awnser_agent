@@ -3,7 +3,9 @@ Views for document management, versioning, tagging, comments, and utilities.
 """
 
 import difflib
+import logging
 from django.db.models import F, Q
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -31,6 +33,8 @@ from workspaces.permissions import (
     user_has_workspace_role,
 )
 from workspaces.services import ensure_personal_workspace, log_activity, notify_users
+
+logger = logging.getLogger(__name__)
 
 
 class TagViewSet(viewsets.ModelViewSet):
@@ -181,7 +185,13 @@ class DocumentViewSet(viewsets.ModelViewSet):
             if 'file' in request.FILES and request.FILES['file'] not in raw_files:
                 raw_files.insert(0, request.FILES['file'])
 
-        data_payload = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        if hasattr(request.data, 'lists'):
+            data_payload = QueryDict(mutable=True)
+            for key, values in request.data.lists():
+                data_payload.setlist(key, list(values))
+        else:
+            data_payload = dict(request.data)
+
         if len(raw_files) == 1 and 'file' not in data_payload:
             data_payload['file'] = raw_files[0]
 
@@ -192,19 +202,35 @@ class DocumentViewSet(viewsets.ModelViewSet):
             [serializer.validated_data['file']] if serializer.validated_data.get('file') else []
         )
 
-        workspace_id = (
-            serializer.validated_data.get('workspace_id')
-            or request.data.get('workspace')
-        )
+        workspace_id = serializer.validated_data.get('workspace_id')
+        if workspace_id is None:
+            raw_ws = request.data.get('workspace')
+            if raw_ws not in (None, ''):
+                try:
+                    workspace_id = int(raw_ws)
+                except (TypeError, ValueError):
+                    return Response(
+                        {'error': 'Invalid workspace or collection ID.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
         workspace, err_resp = self._resolve_upload_workspace(request, workspace_id)
         if err_resp:
             return err_resp
 
         collection = None
-        collection_id = (
-            serializer.validated_data.get('collection_id')
-            or request.data.get('collection')
-        )
+        collection_id = serializer.validated_data.get('collection_id')
+        if collection_id is None:
+            raw_col = request.data.get('collection')
+            if raw_col not in (None, ''):
+                try:
+                    collection_id = int(raw_col)
+                except (TypeError, ValueError):
+                    return Response(
+                        {'error': 'Invalid workspace or collection ID.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
         if collection_id:
             collection = get_object_or_404(Collection, id=collection_id, workspace=workspace)
 
@@ -215,8 +241,13 @@ class DocumentViewSet(viewsets.ModelViewSet):
         language = serializer.validated_data.get('language', '')
 
         created_docs = []
-        for idx, uploaded_file in enumerate(files_to_process):
-            file_ext = uploaded_file.name.rsplit('.', 1)[-1].lower()
+        valid_tags = (
+            list(Tag.objects.filter(id__in=tag_ids, workspace=workspace)) if tag_ids else []
+        )
+
+        for uploaded_file in files_to_process:
+            original_name = uploaded_file.name
+            file_ext = original_name.rsplit('.', 1)[-1].lower()
             file_hash = compute_file_hash(uploaded_file)
 
             existing_duplicate = Document.objects.filter(
@@ -224,7 +255,17 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 file_hash=file_hash,
             ).order_by('created_at').first()
 
-            title = custom_title if (custom_title and len(files_to_process) == 1) else uploaded_file.name
+            raw_title = (
+                custom_title
+                if (custom_title and len(files_to_process) == 1)
+                else original_name
+            )
+            title = raw_title[:255]
+
+            # Keep stored filename well under OS NAME_MAX (255 bytes) even with collision suffixes
+            if len(original_name) > 200:
+                stem = original_name.rsplit('.', 1)[0][:180]
+                uploaded_file.name = f'{stem}.{file_ext}'
 
             document = Document.objects.create(
                 workspace=workspace,
@@ -245,9 +286,20 @@ class DocumentViewSet(viewsets.ModelViewSet):
                 processing_progress=5,
                 processing_stage='queued',
             )
-            if tag_ids:
-                valid_tags = Tag.objects.filter(id__in=tag_ids, workspace=workspace)
+            if valid_tags:
                 document.tags.set(valid_tags)
+
+            DocumentVersion.objects.update_or_create(
+                document=document,
+                version_number=1,
+                defaults={
+                    'file_path': document.file_path,
+                    'file_size': document.file_size,
+                    'file_hash': document.file_hash,
+                    'change_note': 'Initial upload',
+                    'uploaded_by': request.user,
+                },
+            )
 
             log_activity(
                 action_type='DOCUMENT_UPLOADED',
@@ -262,23 +314,26 @@ class DocumentViewSet(viewsets.ModelViewSet):
                     'is_duplicate': document.is_duplicate,
                 },
             )
+            created_docs.append(document)
 
-            # Process via DocumentProcessor (respects existing test mocks on documents.views.DocumentProcessor)
+        # Process after all Document records are persisted to avoid SQLite lock contention
+        for document in created_docs:
             try:
                 if DocumentProcessor is not None:
-                    # Use enqueue_document_processing for real runs; if DocumentProcessor was patched in tests, invoke directly
+                    # Use enqueue_document_processing for real runs;
+                    # if DocumentProcessor was patched in tests, invoke directly
                     if getattr(DocumentProcessor, '__module__', '') != 'documents.services':
                         processor = DocumentProcessor()
                         processor.process_document(document)
                     else:
                         enqueue_document_processing(document, actor=request.user)
             except Exception as e:
+                logger.exception("Failed to enqueue/process document %s", document.id)
                 document.status = Document.Status.FAILED
                 document.error_message = str(e)
                 document.save()
 
             document.refresh_from_db()
-            created_docs.append(document)
 
         if len(created_docs) == 1:
             response_serializer = DocumentSerializer(created_docs[0])

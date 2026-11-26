@@ -75,7 +75,7 @@ class Document(models.Model):
     category = models.CharField(max_length=100, blank=True, default='')
     tags = models.ManyToManyField(Tag, blank=True, related_name='documents')
 
-    file_path = models.FileField(upload_to='uploads/%Y/%m/%d/')
+    file_path = models.FileField(upload_to='uploads/%Y/%m/%d/', max_length=500)
     file_type = models.CharField(max_length=10, choices=FileType.choices)
     file_size = models.BigIntegerField(help_text="File size in bytes")
     file_hash = models.CharField(max_length=64, blank=True, default='', db_index=True)
@@ -180,7 +180,9 @@ class DocumentVersion(models.Model):
         related_name='versions',
     )
     version_number = models.IntegerField()
-    file_path = models.FileField(upload_to='uploads/versions/%Y/%m/%d/', blank=True, null=True)
+    file_path = models.FileField(
+        upload_to='uploads/versions/%Y/%m/%d/', blank=True, null=True, max_length=500
+    )
     file_size = models.BigIntegerField(default=0)
     file_hash = models.CharField(max_length=64, blank=True, default='')
     change_note = models.CharField(max_length=500, blank=True, default='')

@@ -22,19 +22,28 @@ import requests
 from django.utils import timezone
 
 
+GEMINI_CHAT_FALLBACKS = [
+    'gemini-3.5-flash-lite',
+    'gemini-flash-lite-latest',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+]
+GEMINI_EMBEDDING_FALLBACK = 'models/gemini-embedding-001'
+
+
 PROVIDER_CATALOG: List[Dict[str, Any]] = [
     {
         'id': 'gemini',
         'label': 'Google Gemini',
-        'description': 'Gemini 2.5 Flash/Pro, text-embedding-004, and multimodal OCR.',
+        'description': 'Gemini 3.8 / 3.5 Flash & Flash-Lite, gemini-embedding-001, and multimodal OCR.',
         'requires_api_key': True,
         'supports_chat': True,
         'supports_embedding': True,
         'supports_vision': True,
         'default_base_url': 'https://generativelanguage.googleapis.com/v1beta',
-        'chat_models': ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-1.5-pro'],
-        'embedding_models': ['models/text-embedding-004', 'models/embedding-001'],
-        'vision_models': ['gemini-2.5-flash', 'gemini-2.5-pro'],
+        'chat_models': ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'],
+        'embedding_models': ['models/gemini-embedding-001'],
+        'vision_models': ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-lite-latest'],
     },
     {
         'id': 'openai',
@@ -187,23 +196,34 @@ class UnifiedChatLLM:
         extra_headers = dict(getattr(self.connection, 'extra_headers', {}) or {})
 
         if self.provider == 'gemini':
-            model_id = self.model_name.replace('models/', '')
-            url = f"{base_url}/models/{model_id}:generateContent"
+            primary_id = self.model_name.replace('models/', '')
+            candidates = [primary_id] + [m for m in GEMINI_CHAT_FALLBACKS if m != primary_id]
             headers = {'Content-Type': 'application/json', 'x-goog-api-key': api_key, **extra_headers}
             payload = {
                 'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
                 'generationConfig': {'temperature': self.temperature},
             }
-            resp = requests.post(url, json=payload, headers=headers, timeout=self.timeout)
-            if not resp.ok:
-                raise RuntimeError(f"Gemini error ({resp.status_code}): {_extract_error_message(resp)}")
-            data = resp.json()
-            candidates = data.get('candidates') or []
-            if not candidates:
-                raise RuntimeError('Gemini returned no candidates.')
-            parts = (candidates[0].get('content') or {}).get('parts') or []
-            text = ''.join(p.get('text', '') for p in parts)
-            return SimpleNamespace(content=text)
+            last_error = None
+            for idx, model_id in enumerate(candidates):
+                url = f"{base_url}/models/{model_id}:generateContent"
+                req_timeout = self.timeout if idx == 0 else min(self.timeout, 20)
+                try:
+                    resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+                except requests.exceptions.RequestException as exc:
+                    last_error = f"Gemini request error ({model_id}): {exc}"
+                    continue
+                if resp.ok:
+                    data = resp.json()
+                    candidates_out = data.get('candidates') or []
+                    if not candidates_out:
+                        raise RuntimeError('Gemini returned no candidates.')
+                    parts = (candidates_out[0].get('content') or {}).get('parts') or []
+                    text = ''.join(p.get('text', '') for p in parts)
+                    return SimpleNamespace(content=text)
+                last_error = f"Gemini error ({resp.status_code}): {_extract_error_message(resp)}"
+                if getattr(resp, 'status_code', None) not in (404, 429, 503):
+                    raise RuntimeError(last_error)
+            raise RuntimeError(last_error or 'Gemini request failed.')
 
         if self.provider in ('openai', 'openrouter', 'groq', 'openai_compatible'):
             if not base_url:
@@ -281,20 +301,35 @@ def generate_embedding_for_connection(
     extra_headers = dict(getattr(connection, 'extra_headers', {}) or {})
 
     if connection.provider == 'gemini':
-        model_path = model_name if model_name.startswith('models/') else f'models/{model_name}'
-        url = f"{base_url}/{model_path}:embedContent"
+        primary_path = model_name if model_name.startswith('models/') else f'models/{model_name}'
+        candidates = [primary_path]
+        if primary_path != GEMINI_EMBEDDING_FALLBACK:
+            candidates.append(GEMINI_EMBEDDING_FALLBACK)
         headers = {'Content-Type': 'application/json', 'x-goog-api-key': api_key, **extra_headers}
         gemini_task = 'RETRIEVAL_QUERY' if 'query' in task_type.lower() else 'RETRIEVAL_DOCUMENT'
-        payload = {
-            'model': model_path,
-            'content': {'parts': [{'text': text}]},
-            'taskType': gemini_task,
-        }
-        resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
-        if not resp.ok:
-            raise RuntimeError(f"Gemini embedding error ({resp.status_code}): {_extract_error_message(resp)}")
-        values = (resp.json().get('embedding') or {}).get('values') or []
-        return fit_embedding_dimensions(values, 768)
+        last_error = None
+        for idx, model_path in enumerate(candidates):
+            url = f"{base_url}/{model_path}:embedContent"
+            payload: Dict[str, Any] = {
+                'model': model_path,
+                'content': {'parts': [{'text': text}]},
+                'taskType': gemini_task,
+            }
+            if 'gemini-embedding' in model_path:
+                payload['outputDimensionality'] = 768
+            req_timeout = timeout if idx == 0 else min(timeout, 20)
+            try:
+                resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+            except requests.exceptions.RequestException as exc:
+                last_error = f"Gemini embedding error ({model_path}): {exc}"
+                continue
+            if resp.ok:
+                values = (resp.json().get('embedding') or {}).get('values') or []
+                return fit_embedding_dimensions(values, 768)
+            last_error = f"Gemini embedding error ({resp.status_code}): {_extract_error_message(resp)}"
+            if getattr(resp, 'status_code', None) not in (404, 429, 503):
+                raise RuntimeError(last_error)
+        raise RuntimeError(last_error or 'Gemini embedding failed.')
 
     if connection.provider in ('openai', 'openrouter', 'openai_compatible'):
         if not base_url:
@@ -343,8 +378,8 @@ def extract_ocr_for_connection(connection, pil_image, timeout: int = 60) -> str:
     extra_headers = dict(getattr(connection, 'extra_headers', {}) or {})
 
     if connection.provider == 'gemini':
-        model_id = model_name.replace('models/', '')
-        url = f"{base_url}/models/{model_id}:generateContent"
+        primary_id = model_name.replace('models/', '')
+        candidates = [primary_id] + [m for m in GEMINI_CHAT_FALLBACKS if m != primary_id]
         headers = {'Content-Type': 'application/json', 'x-goog-api-key': api_key, **extra_headers}
         payload = {
             'contents': [
@@ -357,12 +392,23 @@ def extract_ocr_for_connection(connection, pil_image, timeout: int = 60) -> str:
                 }
             ]
         }
-        resp = requests.post(url, json=payload, headers=headers, timeout=timeout)
-        if not resp.ok:
-            raise RuntimeError(f"Gemini OCR error ({resp.status_code}): {_extract_error_message(resp)}")
-        candidates = resp.json().get('candidates') or []
-        parts = ((candidates[0].get('content') or {}).get('parts') or []) if candidates else []
-        return ''.join(p.get('text', '') for p in parts)
+        last_error = None
+        for idx, model_id in enumerate(candidates):
+            url = f"{base_url}/models/{model_id}:generateContent"
+            req_timeout = timeout if idx == 0 else min(timeout, 20)
+            try:
+                resp = requests.post(url, json=payload, headers=headers, timeout=req_timeout)
+            except requests.exceptions.RequestException as exc:
+                last_error = f"Gemini OCR error ({model_id}): {exc}"
+                continue
+            if resp.ok:
+                candidates_out = resp.json().get('candidates') or []
+                parts = ((candidates_out[0].get('content') or {}).get('parts') or []) if candidates_out else []
+                return ''.join(p.get('text', '') for p in parts)
+            last_error = f"Gemini OCR error ({resp.status_code}): {_extract_error_message(resp)}"
+            if getattr(resp, 'status_code', None) not in (404, 429, 503):
+                raise RuntimeError(last_error)
+        raise RuntimeError(last_error or 'Gemini OCR failed.')
 
     if connection.provider in ('openai', 'openrouter', 'openai_compatible'):
         url = f"{base_url}/chat/completions"

@@ -106,6 +106,8 @@ class SendMessageSerializer(serializers.Serializer):
     document_ids = serializers.ListField(
         child=serializers.IntegerField(),
         required=False,
+        allow_null=True,
+        allow_empty=True,
     )
 
 

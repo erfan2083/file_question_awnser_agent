@@ -6,7 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useToast } from '../../context/ToastContext';
 
 const QuickUploadModal = ({ open, onClose }) => {
-  const { activeWorkspace, collections } = useWorkspace();
+  const { activeWorkspace, collections, refreshWorkspaces, refreshCollections } = useWorkspace();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
 
@@ -39,6 +39,8 @@ const QuickUploadModal = ({ open, onClose }) => {
       showToast(`Uploaded ${count} document(s) successfully.`, 'success');
       queryClient.invalidateQueries('documents');
       queryClient.invalidateQueries('dashboard');
+      refreshWorkspaces();
+      refreshCollections();
       setFiles([]);
       setDescription('');
       onClose();

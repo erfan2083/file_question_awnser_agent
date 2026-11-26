@@ -128,8 +128,10 @@ const AnalyticsEvaluationPage = () => {
           <div className="grid-4">
             <div className="kpi-card">
               <div>
-                <div className="kpi-value">{analytics.totals?.documents || 0}</div>
-                <div className="kpi-label">Indexed Documents</div>
+                <div className="kpi-value">
+                  {analytics.totals?.ready_documents ?? 0} / {analytics.totals?.documents ?? 0}
+                </div>
+                <div className="kpi-label">Ready / Total Documents</div>
               </div>
             </div>
             <div className="kpi-card">

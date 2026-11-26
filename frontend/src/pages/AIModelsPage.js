@@ -19,9 +19,9 @@ const emptyForm = {
   provider: 'gemini',
   api_key: '',
   base_url: 'https://generativelanguage.googleapis.com/v1beta',
-  chat_model: 'gemini-2.5-flash',
-  embedding_model: 'models/text-embedding-004',
-  vision_model: 'gemini-2.5-flash',
+  chat_model: 'gemini-3.5-flash-lite',
+  embedding_model: 'models/gemini-embedding-001',
+  vision_model: 'gemini-3.5-flash-lite',
   temperature: 0.2,
   is_default_chat: true,
   is_default_embedding: true,
@@ -438,8 +438,13 @@ const AIModelsPage = () => {
                           <CheckCircle2 size={11} /> Connected
                         </span>
                       ) : (
-                        <span className="badge badge-danger" title={conn.last_test_error}>
-                          <XCircle size={11} /> Error: {conn.last_test_error?.slice(0, 60)}
+                        <span
+                          className="badge badge-danger"
+                          style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.35 }}
+                          title={conn.last_test_error}
+                        >
+                          <XCircle size={11} style={{ flexShrink: 0 }} /> Error:{' '}
+                          {conn.last_test_error?.slice(0, 220)}
                         </span>
                       )}
                     </div>

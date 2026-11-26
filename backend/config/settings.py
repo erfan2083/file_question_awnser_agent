@@ -94,6 +94,9 @@ if DB_ENGINE == 'sqlite' or (IS_TESTING and not TEST_USE_POSTGRES):
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': config('SQLITE_PATH', default=str(BASE_DIR / 'db.sqlite3')),
+            'OPTIONS': {
+                'timeout': 30,
+            },
         }
     }
 else:
@@ -188,8 +191,8 @@ CORS_ALLOWED_ORIGINS = config('CORS_ALLOWED_ORIGINS', default='http://localhost:
 
 # Google Gemini API Settings (optional fallback when user has not connected their own AI model)
 GOOGLE_API_KEY = config('GOOGLE_API_KEY', default='')
-GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')
-GEMINI_EMBEDDING_MODEL = config('GEMINI_EMBEDDING_MODEL', default='models/text-embedding-004')
+GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-3.5-flash-lite')
+GEMINI_EMBEDDING_MODEL = config('GEMINI_EMBEDDING_MODEL', default='models/gemini-embedding-001')
 ALLOW_SYSTEM_AI_FALLBACK = _parse_bool(config('ALLOW_SYSTEM_AI_FALLBACK', default='True'), default=True)
 AI_CREDENTIALS_ENCRYPTION_KEY = config('AI_CREDENTIALS_ENCRYPTION_KEY', default='')
 
@@ -213,3 +216,64 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
+
+# Logging Configuration
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '[{asctime}] {levelname} {name}: {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+        'file': {
+            'class': 'logging.FileHandler',
+            'filename': str(BASE_DIR / 'backend.log'),
+            'formatter': 'verbose',
+            'encoding': 'utf-8',
+        },
+    },
+    'loggers': {
+        'django.request': {
+            'handlers': ['console', 'file'],
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'documents': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'rag': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'workspaces': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'chat': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'knowledge': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'evaluation': {
+            'handlers': ['console', 'file'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}

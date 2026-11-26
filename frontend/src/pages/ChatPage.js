@@ -143,7 +143,7 @@ const ChatPage = ({ onInspectCitation }) => {
         workspace_id: activeWorkspace?.id,
         collection_id: scopeCollection ? Number(scopeCollection) : null,
         connection_id: selectedConnectionId ? Number(selectedConnectionId) : null,
-        document_ids: scopeDocIds.length > 0 ? scopeDocIds : null,
+        document_ids: scopeDocIds,
       });
       const msgRes = await chatApi.getMessages(sid);
       setLocalMessages(Array.isArray(msgRes.data) ? msgRes.data : []);
@@ -151,8 +151,8 @@ const ChatPage = ({ onInspectCitation }) => {
         showToast('Insufficient evidence in selected sources for part of this question.', 'warning');
       }
       refetchSessions();
-    } catch {
-      showToast('Failed to get AI response.', 'error');
+    } catch (err) {
+      showToast(err.response?.data?.error || 'Failed to get AI response.', 'error');
     } finally {
       setSending(false);
     }
@@ -333,9 +333,15 @@ const ChatPage = ({ onInspectCitation }) => {
               }}
             >
               <option value="">+ Restrict to specific document...</option>
-              {readyDocs.map((d) => (
-                <option key={d.id} value={d.id}>{d.title}</option>
-              ))}
+              {readyDocs.length === 0 ? (
+                <option value="" disabled>
+                  No Ready documents indexed yet
+                </option>
+              ) : (
+                readyDocs.map((d) => (
+                  <option key={d.id} value={d.id}>{d.title}</option>
+                ))
+              )}
             </select>
 
             {scopeDocIds.map((did) => {

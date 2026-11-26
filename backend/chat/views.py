@@ -99,8 +99,14 @@ class ChatSessionViewSet(viewsets.ModelViewSet):
             # Determine active scope
             workspace_id = input_serializer.validated_data.get('workspace_id') or session.workspace_id
             collection_id = input_serializer.validated_data.get('collection_id') or session.collection_id
-            document_ids = input_serializer.validated_data.get('document_ids')
-            if document_ids is None:
+            raw_doc_ids = input_serializer.validated_data.get('document_ids')
+            if raw_doc_ids is not None:
+                if len(raw_doc_ids) == 0:
+                    session.selected_documents.clear()
+                    document_ids = None
+                else:
+                    document_ids = raw_doc_ids
+            else:
                 selected_ids = list(session.selected_documents.values_list('id', flat=True))
                 document_ids = selected_ids if selected_ids else None
 

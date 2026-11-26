@@ -200,7 +200,7 @@ class RAGOrchestrator:
                 metadata['connection_name'] = self.active_chat_connection.name
             elif self.llm is not None:
                 metadata.setdefault('model_provider', 'gemini')
-                metadata.setdefault('model_name', getattr(settings, 'GEMINI_MODEL', 'gemini-2.5-flash'))
+                metadata.setdefault('model_name', getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite'))
 
             cited_doc_ids = metadata.pop('_cited_doc_ids', [])
             if cited_doc_ids:

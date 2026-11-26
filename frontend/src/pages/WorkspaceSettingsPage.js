@@ -6,12 +6,22 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useToast } from '../context/ToastContext';
 
 const WorkspaceSettingsPage = () => {
-  const { activeWorkspace, isAdmin, isOwner, refreshWorkspaces, switchWorkspace } = useWorkspace();
+  const {
+    activeWorkspace,
+    collections,
+    canEdit,
+    isAdmin,
+    isOwner,
+    refreshWorkspaces,
+    refreshCollections,
+    switchWorkspace,
+  } = useWorkspace();
   const { showToast } = useToast();
   const queryClient = useQueryClient();
 
   const [newWsName, setNewWsName] = useState('');
   const [newWsDesc, setNewWsDesc] = useState('');
+  const [newColName, setNewColName] = useState('');
   const [editName, setEditName] = useState(activeWorkspace?.name || '');
   const [editDesc, setEditDesc] = useState(activeWorkspace?.description || '');
   const [inviteForm, setInviteForm] = useState({ username: '', email: '', role: 'EDITOR' });
@@ -83,10 +93,20 @@ const WorkspaceSettingsPage = () => {
   const handleInvite = async (e) => {
     e.preventDefault();
     if (!activeWorkspace) return;
+    const username = inviteForm.username.trim();
+    const email = inviteForm.email.trim();
+    if (!username && !email) {
+      showToast('Enter a username or email address to invite.', 'warning');
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showToast('Enter a valid email address.', 'warning');
+      return;
+    }
     try {
       await workspacesApi.invite(activeWorkspace.id, {
-        username: inviteForm.username || undefined,
-        email: inviteForm.email || undefined,
+        username: username || undefined,
+        email: email || undefined,
         role: inviteForm.role,
       });
       setInviteForm({ username: '', email: '', role: 'EDITOR' });
@@ -94,7 +114,42 @@ const WorkspaceSettingsPage = () => {
       queryClient.invalidateQueries(['ws-activities', activeWorkspace.id]);
       showToast('Invitation sent!', 'success');
     } catch (err) {
-      showToast(err.response?.data?.error || 'Invitation failed', 'error');
+      const data = err.response?.data;
+      const msg =
+        data?.email?.[0] ||
+        data?.username?.[0] ||
+        data?.non_field_errors?.[0] ||
+        data?.error ||
+        'Invitation failed';
+      showToast(String(msg), 'error');
+    }
+  };
+
+  const handleCreateCollection = async (e) => {
+    e.preventDefault();
+    if (!activeWorkspace || !newColName.trim()) return;
+    try {
+      await workspacesApi.createCollection(activeWorkspace.id, { name: newColName.trim() });
+      setNewColName('');
+      refreshCollections();
+      refreshWorkspaces();
+      queryClient.invalidateQueries(['ws-activities', activeWorkspace.id]);
+      showToast('Collection created.', 'success');
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.name?.[0] || 'Could not create collection.';
+      showToast(String(msg), 'error');
+    }
+  };
+
+  const handleDeleteCollection = async (col) => {
+    if (!activeWorkspace) return;
+    try {
+      await workspacesApi.deleteCollection(activeWorkspace.id, col.id);
+      refreshCollections();
+      refreshWorkspaces();
+      showToast(`Deleted collection "${col.name}".`, 'success');
+    } catch {
+      showToast('Could not delete collection.', 'error');
     }
   };
 
@@ -312,6 +367,60 @@ const WorkspaceSettingsPage = () => {
           )}
         </div>
       </div>
+
+      {activeWorkspace && (
+        <div className="card" style={{ marginTop: '1rem' }}>
+          <div className="card-header">
+            <span className="card-title">Collections ({collections.length})</span>
+          </div>
+          {canEdit && (
+            <form onSubmit={handleCreateCollection} style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.85rem' }}>
+              <input
+                className="input"
+                placeholder="New collection name..."
+                value={newColName}
+                onChange={(e) => setNewColName(e.target.value)}
+              />
+              <button className="btn btn-primary btn-sm" type="submit">
+                <Plus size={14} /> Add Collection
+              </button>
+            </form>
+          )}
+          {collections.length === 0 ? (
+            <div className="text-muted" style={{ fontSize: '0.84rem' }}>No collections in this workspace yet.</div>
+          ) : (
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {collections.map((c) => (
+                <div
+                  key={c.id}
+                  className="surface-subtle"
+                  style={{
+                    padding: '0.45rem 0.75rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontSize: '0.83rem',
+                  }}
+                >
+                  <strong>{c.name}</strong>
+                  <span className="badge badge-neutral">{c.document_count} docs</span>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: 2 }}
+                      onClick={() => handleDeleteCollection(c)}
+                      title="Delete collection"
+                    >
+                      <Trash2 size={13} color="var(--danger)" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

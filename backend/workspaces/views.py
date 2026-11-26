@@ -402,7 +402,16 @@ class WorkspaceViewSet(viewsets.ModelViewSet):
 
         serializer = CollectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        col = serializer.save(workspace=workspace, created_by=request.user)
+        name = serializer.validated_data['name'].strip()
+        parent = serializer.validated_data.get('parent')
+        if Collection.objects.filter(
+            workspace=workspace, parent=parent, name__iexact=name
+        ).exists():
+            return Response(
+                {'error': f'Collection "{name}" already exists in this workspace.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        col = serializer.save(workspace=workspace, created_by=request.user, name=name)
         log_activity(
             action_type='COLLECTION_CREATED',
             workspace=workspace,

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from 'react-query';
+import { useNavigate } from 'react-router-dom';
 import { Check, GraduationCap, RotateCw, Trash2 } from 'lucide-react';
 import { documentsApi, learningApi } from '../services/api';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -8,6 +9,7 @@ import { useToast } from '../context/ToastContext';
 const LearningPage = () => {
   const { activeWorkspace } = useWorkspace();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [selectedDocs, setSelectedDocs] = useState([]);
@@ -166,7 +168,20 @@ const LearningPage = () => {
           {!activeSet ? (
             <div className="card empty-state">
               <h3>Generate a Study Pack</h3>
-              <p>Select documents above and click Generate Study Pack.</p>
+              {readyDocs.length === 0 ? (
+                <>
+                  <p>Upload and index at least one Ready document before generating flashcards and quizzes.</p>
+                  <button
+                    className="btn btn-secondary btn-sm"
+                    style={{ marginTop: '0.75rem' }}
+                    onClick={() => navigate('/documents')}
+                  >
+                    Manage &amp; Upload Documents
+                  </button>
+                </>
+              ) : (
+                <p>Select documents above and click Generate Study Pack.</p>
+              )}
             </div>
           ) : (
             <div className="card">
