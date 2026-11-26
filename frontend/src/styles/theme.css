@@ -218,7 +218,37 @@ textarea:focus-visible {
 
 .workspace-entrance {
   height: 100%;
-  animation: workspace-fade-in 0.45s var(--ease-apple) both;
+  animation: workspace-fade-in 0.6s var(--ease-apple) both;
+}
+
+.brand-logo-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.brand-logo-glow {
+  filter: drop-shadow(0 0 14px rgba(244, 165, 83, 0.28));
+}
+
+.brand-logo-animated {
+  animation: brand-float 2.4s ease-in-out infinite;
+}
+
+@keyframes brand-float {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+    filter: drop-shadow(0 0 14px rgba(244, 165, 83, 0.28));
+  }
+  50% {
+    transform: translateY(-3px) scale(1.03);
+    filter: drop-shadow(0 0 22px rgba(244, 165, 83, 0.45));
+  }
+}
+
+.auth-logo-hero {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 0.8rem;
 }
 
 @keyframes workspace-fade-in {

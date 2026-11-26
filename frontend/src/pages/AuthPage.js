@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, Globe, Sparkles } from 'lucide-react';
 import BlackHoleCanvas from '../components/auth/BlackHoleCanvas';
+import BrandLogo from '../components/common/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
 
-const DIVE_DURATION_MS = 2250;
+const DIVE_DURATION_MS = 3800;
 
 function smoothstep(edge0, edge1, x) {
   const r = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
@@ -73,13 +74,12 @@ const AuthPage = () => {
 
       const step = (now) => {
         const tRaw = Math.min(1, (now - start) / DIVE_DURATION_MS);
-        const eased =
-          tRaw < 0.5 ? 4 * tRaw * tRaw * tRaw : 1 - Math.pow(-2 * tRaw + 2, 3) / 2;
+        const eased = tRaw * tRaw * (3 - 2 * tRaw);
 
         setDiveProgress(eased);
 
         if (cardEl) {
-          const s = smoothstep(0, 0.36, eased);
+          const s = smoothstep(0, 0.42, eased);
           const targetX = (holeRef.current.openX / 100) * window.innerWidth;
           const targetY = (holeRef.current.openY / 100) * window.innerHeight;
           const dx = targetX - cardCenterX;
@@ -172,9 +172,7 @@ const AuthPage = () => {
 
       <header className="auth-header">
         <div className="auth-brand-pill">
-          <span className="auth-brand-mark" aria-hidden="true">
-            K
-          </span>
+          <BrandLogo size={28} />
           <span className="auth-brand-name">{t('brand')}</span>
         </div>
 
@@ -193,8 +191,8 @@ const AuthPage = () => {
       <main className="auth-layout">
         <div ref={cardRef} className="auth-glass-card">
           <div className="auth-card-head">
-            <div className="auth-orb-badge" aria-hidden="true">
-              <span className="auth-orb-core">K</span>
+            <div className="auth-logo-hero" aria-hidden="true">
+              <BrandLogo size={56} glow />
             </div>
             <h1 className="auth-title">KnowFlow AI</h1>
             <p className="auth-subtitle">

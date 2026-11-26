@@ -30,6 +30,7 @@ import { useToast } from '../../context/ToastContext';
 import { notificationsApi, workspacesApi } from '../../services/api';
 import QuickUploadModal from '../common/QuickUploadModal';
 import CitationInspectorModal from '../common/CitationInspectorModal';
+import BrandLogo from '../common/BrandLogo';
 
 const AppShell = ({ children, activeCitation, onCloseCitation }) => {
   const { user, pendingInvitations, logout, refreshProfile } = useAuth();
@@ -110,7 +111,7 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
       )}
       <aside className={`app-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-logo">K</div>
+          <BrandLogo size={36} glow />
           <div className="brand-text">
             <strong>{t('brand')}</strong>
             <small>{t('tagline')}</small>

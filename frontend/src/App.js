@@ -7,6 +7,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import AppShell from './components/layout/AppShell';
+import BrandLogo from './components/common/BrandLogo';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import DocumentsPage from './pages/DocumentsPage';
@@ -39,7 +40,7 @@ const AuthenticatedApp = () => {
   if (loading) {
     return (
       <div className="app-boot-screen">
-        <div className="boot-orb" aria-hidden="true" />
+        <BrandLogo size={52} glow animated />
         <div className="boot-label">Loading KnowFlow AI...</div>
       </div>
     );

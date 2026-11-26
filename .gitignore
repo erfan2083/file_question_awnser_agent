@@ -19,8 +19,12 @@ backend/media/
 *.log
 
 # Environment files
-.env.local
-backend/.env.local
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
 
 # Node / Frontend
 node_modules/
