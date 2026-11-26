@@ -7,16 +7,16 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { useToast } from '../context/ToastContext';
 
 const NODE_COLORS = {
-  DOCUMENT: '#4f46e5',
-  CONCEPT: '#0284c7',
-  PERSON: '#db2777',
-  METHOD: '#16a34a',
-  ALGORITHM: '#7c3aed',
-  METRIC_DATE: '#d97706',
-  FINDING: '#0d9488',
-  PRO_CON: '#ea580c',
-  DEFINITION: '#2563eb',
-  NOTE: '#eab308',
+  DOCUMENT: '#f4a553',
+  CONCEPT: '#2997ff',
+  PERSON: '#ff375f',
+  METHOD: '#30d158',
+  ALGORITHM: '#bf5af2',
+  METRIC_DATE: '#ff9f0a',
+  FINDING: '#64d2ff',
+  PRO_CON: '#ff6961',
+  DEFINITION: '#5e5ce6',
+  NOTE: '#ffd60a',
 };
 
 const KnowledgeStudioPage = () => {
@@ -206,18 +206,18 @@ const KnowledgeStudioPage = () => {
                       <span
                         className="badge"
                         style={{
-                          background: `${NODE_COLORS[e.entity_type] || '#4f46e5'}20`,
-                          color: NODE_COLORS[e.entity_type] || '#4f46e5',
+                          background: `${NODE_COLORS[e.entity_type] || '#f4a553'}24`,
+                          color: NODE_COLORS[e.entity_type] || 'var(--primary)',
                         }}
                       >
                         {e.entity_type}
                       </span>
-                      <small style={{ color: '#64748b' }}>p.{e.page_number || 1}</small>
+                      <small className="text-muted">p.{e.page_number || 1}</small>
                     </div>
                     <strong style={{ fontSize: '0.95rem' }}>{e.name}</strong>
-                    <p style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.35rem' }}>{e.description}</p>
+                    <p className="text-secondary" style={{ fontSize: '0.82rem', marginTop: '0.35rem' }}>{e.description}</p>
                   </div>
-                  <div style={{ marginTop: '0.75rem', paddingTop: '0.5rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="divider-top" style={{ marginTop: '0.75rem', paddingTop: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <button
                       className="btn btn-ghost btn-sm"
                       onClick={() => navigate(`/documents/${e.document}?page=${e.page_number || 1}`)}
@@ -238,12 +238,12 @@ const KnowledgeStudioPage = () => {
       )}
 
       {tab === 'graph' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 290px', gap: '1rem' }}>
+        <div className="split-layout-end">
           <div className="card" style={{ padding: '0.75rem', overflow: 'hidden' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
               <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                 {Object.entries(NODE_COLORS).slice(0, 6).map(([k, col]) => (
-                  <span key={k} className="badge" style={{ background: `${col}20`, color: col }}>
+                  <span key={k} className="badge" style={{ background: `${col}24`, color: col }}>
                     {k}
                   </span>
                 ))}
@@ -259,7 +259,7 @@ const KnowledgeStudioPage = () => {
             ) : (
               <svg
                 viewBox={`0 0 ${layout.width} ${layout.height}`}
-                style={{ width: '100%', height: 500, background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+                style={{ width: '100%', height: 500, background: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border)' }}
               >
                 <g transform={`translate(${(1 - zoom) * 440}, ${(1 - zoom) * 260}) scale(${zoom})`}>
                   {layout.edges.map((edge, idx) => {
@@ -273,14 +273,14 @@ const KnowledgeStudioPage = () => {
                         y1={s.y}
                         x2={t.x}
                         y2={t.y}
-                        stroke={edge.type === 'cross_doc' ? '#f59e0b' : '#cbd5e1'}
+                        stroke={edge.type === 'cross_doc' ? 'var(--primary)' : 'var(--border-strong)'}
                         strokeWidth={edge.type === 'cross_doc' ? 2 : 1.2}
                         strokeDasharray={edge.type === 'cross_doc' ? '4 3' : undefined}
                       />
                     );
                   })}
                   {layout.nodes.map((node) => {
-                    const color = NODE_COLORS[node.node_type] || '#4f46e5';
+                    const color = NODE_COLORS[node.node_type] || '#f4a553';
                     const isSelected = selectedNode?.id === node.id;
                     const radius = node.node_type === 'DOCUMENT' ? 16 : 11;
                     return (
@@ -294,7 +294,7 @@ const KnowledgeStudioPage = () => {
                           cy={node.y}
                           r={radius}
                           fill={color}
-                          stroke={isSelected ? '#0f172a' : '#ffffff'}
+                          stroke={isSelected ? 'var(--text-primary)' : 'var(--bg-surface)'}
                           strokeWidth={isSelected ? 3 : 2}
                         />
                         <text
@@ -302,7 +302,7 @@ const KnowledgeStudioPage = () => {
                           y={node.y + radius + 12}
                           textAnchor="middle"
                           fontSize="10"
-                          fill="#1e293b"
+                          fill="var(--text-primary)"
                           fontWeight={node.node_type === 'DOCUMENT' ? '700' : '500'}
                         >
                           {(node.label || '').slice(0, 20)}
@@ -318,7 +318,7 @@ const KnowledgeStudioPage = () => {
           <div className="card">
             <div className="card-title" style={{ marginBottom: '0.6rem' }}>Node Inspector</div>
             {!selectedNode ? (
-              <p style={{ color: '#64748b', fontSize: '0.84rem' }}>
+              <p className="text-muted" style={{ fontSize: '0.84rem' }}>
                 Click any node on the graph to inspect its type, summary, and linked source documents.
               </p>
             ) : (
@@ -328,7 +328,7 @@ const KnowledgeStudioPage = () => {
                 </span>
                 <h3 style={{ fontSize: '1rem', marginBottom: '0.4rem' }}>{selectedNode.label}</h3>
                 {selectedNode.subtitle && (
-                  <p style={{ fontSize: '0.83rem', color: '#475569', marginBottom: '0.75rem' }}>
+                  <p className="text-secondary" style={{ fontSize: '0.83rem', marginBottom: '0.75rem' }}>
                     {selectedNode.subtitle}
                   </p>
                 )}

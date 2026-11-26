@@ -113,9 +113,9 @@ const DashboardPage = () => {
             processing_queue.map((doc) => (
               <div
                 key={doc.id}
+                className="divider-row"
                 style={{
                   padding: '0.5rem 0',
-                  borderTop: '1px solid #f1f5f9',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -128,13 +128,13 @@ const DashboardPage = () => {
               </div>
             ))
           ) : (
-            <div style={{ color: '#64748b', fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <CheckCircle2 size={15} color="#16a34a" /> All queued documents have finished processing.
+            <div className="text-muted" style={{ fontSize: '0.84rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <CheckCircle2 size={15} color="var(--success)" /> All queued documents have finished processing.
             </div>
           )}
 
           {knowledge_overview?.file_types?.length > 0 && (
-            <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0' }}>
+            <div className="divider-top" style={{ marginTop: '0.9rem', paddingTop: '0.75rem' }}>
               <div className="form-label" style={{ marginBottom: '0.35rem' }}>Format Distribution</div>
               <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                 {knowledge_overview.file_types.map((ft) => (
@@ -150,12 +150,12 @@ const DashboardPage = () => {
         <div className="card">
           <div className="card-header">
             <span className="card-title">
-              <Lightbulb size={16} color="#d97706" style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
+              <Lightbulb size={16} color="var(--warning)" style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} />
               Smart Suggestions
             </span>
           </div>
           {smart_suggestions.length === 0 ? (
-            <div style={{ color: '#64748b', fontSize: '0.85rem' }}>
+            <div className="text-muted" style={{ fontSize: '0.85rem' }}>
               Upload documents to receive personalized extraction, comparison, and learning recommendations.
             </div>
           ) : (
@@ -164,12 +164,9 @@ const DashboardPage = () => {
                 <div
                   key={idx}
                   onClick={() => navigate(s.action_path)}
+                  className="surface-subtle interactive-card"
                   style={{
                     padding: '0.65rem 0.8rem',
-                    borderRadius: '8px',
-                    border: '1px solid #e2e8f0',
-                    background: '#f8fafc',
-                    cursor: 'pointer',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -178,7 +175,7 @@ const DashboardPage = () => {
                       {s.priority}
                     </span>
                   </div>
-                  <div style={{ fontSize: '0.79rem', color: '#64748b', marginTop: '0.15rem' }}>
+                  <div className="text-muted" style={{ fontSize: '0.79rem', marginTop: '0.15rem' }}>
                     {s.description}
                   </div>
                 </div>
@@ -202,9 +199,9 @@ const DashboardPage = () => {
               <div
                 key={doc.id}
                 onClick={() => navigate(`/documents/${doc.id}`)}
+                className="divider-row"
                 style={{
                   padding: '0.5rem 0',
-                  borderBottom: '1px solid #f1f5f9',
                   cursor: 'pointer',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -216,7 +213,7 @@ const DashboardPage = () => {
                   <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {doc.title}
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                  <div className="text-muted" style={{ fontSize: '0.74rem' }}>
                     {doc.file_type.toUpperCase()} • {doc.num_pages}p • v{doc.current_version}
                   </div>
                 </div>
@@ -238,14 +235,14 @@ const DashboardPage = () => {
               <div
                 key={s.id}
                 onClick={() => navigate(`/chat/${s.id}`)}
+                className="divider-row"
                 style={{
                   padding: '0.55rem 0',
-                  borderBottom: '1px solid #f1f5f9',
                   cursor: 'pointer',
                 }}
               >
                 <div style={{ fontWeight: 600 }}>{s.title}</div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                <div className="text-muted" style={{ fontSize: '0.75rem' }}>
                   Mode: {s.assistant_mode} • {s.message_count} messages
                 </div>
               </div>
@@ -264,11 +261,11 @@ const DashboardPage = () => {
             <div className="empty-state" style={{ padding: '1.2rem' }}>No activity logged yet.</div>
           ) : (
             recent_activities.map((a) => (
-              <div key={a.id} style={{ padding: '0.45rem 0', borderBottom: '1px solid #f1f5f9', fontSize: '0.8rem' }}>
+              <div key={a.id} className="divider-row" style={{ padding: '0.45rem 0', fontSize: '0.8rem' }}>
                 <div>
                   <strong>{a.actor_name}</strong> • {a.action_type.replace(/_/g, ' ')}
                 </div>
-                {a.target_title && <div style={{ color: '#64748b' }}>{a.target_title}</div>}
+                {a.target_title && <div className="text-muted">{a.target_title}</div>}
               </div>
             ))
           )}

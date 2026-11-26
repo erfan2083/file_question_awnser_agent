@@ -120,11 +120,11 @@ const LearningPage = () => {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: '1rem' }}>
+      <div className="split-layout">
         <div className="card">
           <div className="card-title" style={{ marginBottom: '0.6rem' }}>Study Packs</div>
           {studySets.length === 0 ? (
-            <div style={{ color: '#64748b', fontSize: '0.84rem' }}>No study packs yet.</div>
+            <div className="text-muted" style={{ fontSize: '0.84rem' }}>No study packs yet.</div>
           ) : (
             studySets.map((s) => (
               <div
@@ -136,11 +136,8 @@ const LearningPage = () => {
                   setQuizResult(null);
                   setQuizAnswers({});
                 }}
+                className={`selectable-item ${activeSet?.id === s.id ? 'active' : ''}`}
                 style={{
-                  padding: '0.55rem',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  background: activeSet?.id === s.id ? '#eef2ff' : 'transparent',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -201,10 +198,10 @@ const LearningPage = () => {
                       <h4 style={{ marginBottom: '0.4rem' }}>Simplified Concept Breakdown</h4>
                       <div className="grid-2">
                         {activeSet.simplified_explanations.map((ex, i) => (
-                          <div key={i} style={{ padding: '0.75rem', background: '#f8fafc', borderRadius: '8px' }}>
+                          <div key={i} className="surface-subtle" style={{ padding: '0.75rem' }}>
                             <strong>{ex.concept}</strong>
                             <p style={{ fontSize: '0.84rem', marginTop: '0.25rem' }}>{ex.simple_explanation}</p>
-                            {ex.analogy && <small style={{ color: '#4f46e5' }}>Analogy: {ex.analogy}</small>}
+                            {ex.analogy && <small className="text-primary-accent">Analogy: {ex.analogy}</small>}
                           </div>
                         ))}
                       </div>
@@ -215,7 +212,7 @@ const LearningPage = () => {
 
               {tab === 'flashcards' && currentCard && (
                 <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-                  <div style={{ marginBottom: '0.6rem', color: '#64748b', fontSize: '0.84rem' }}>
+                  <div className="text-muted" style={{ marginBottom: '0.6rem', fontSize: '0.84rem' }}>
                     Card {cardIdx + 1} of {cards.length} •{' '}
                     {currentCard.mastered ? 'Mastered ✓' : 'In Review'}
                   </div>
@@ -224,9 +221,9 @@ const LearningPage = () => {
                     style={{
                       minHeight: 190,
                       padding: '2rem 1.5rem',
-                      borderRadius: '14px',
-                      border: '2px solid #c7d2fe',
-                      background: flipped ? '#eef2ff' : '#ffffff',
+                      borderRadius: '18px',
+                      border: flipped ? '2px solid var(--primary)' : '1px solid var(--border-strong)',
+                      background: flipped ? 'var(--primary-soft)' : 'var(--bg-elevated)',
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
@@ -234,16 +231,17 @@ const LearningPage = () => {
                       alignItems: 'center',
                       maxWidth: 560,
                       margin: '0 auto 1rem',
+                      transition: 'background 0.22s var(--ease-apple), border-color 0.22s var(--ease-apple)',
                     }}
                   >
-                    <small style={{ color: '#64748b', marginBottom: '0.4rem' }}>
+                    <small className="text-muted" style={{ marginBottom: '0.4rem' }}>
                       {flipped ? 'ANSWER (click to flip)' : 'PROMPT (click to reveal answer)'}
                     </small>
                     <div style={{ fontSize: '1.05rem', fontWeight: 600 }}>
                       {flipped ? currentCard.back : currentCard.front}
                     </div>
                     {currentCard.source && (
-                      <small style={{ marginTop: '0.75rem', color: '#4f46e5' }}>{currentCard.source}</small>
+                      <small className="text-primary-accent" style={{ marginTop: '0.75rem' }}>{currentCard.source}</small>
                     )}
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'center', gap: '0.6rem' }}>
@@ -280,11 +278,11 @@ const LearningPage = () => {
               {tab === 'practice' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   {(activeSet.practice_questions || []).map((pq, i) => (
-                    <details key={i} style={{ padding: '0.75rem', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                    <details key={i} className="surface-subtle" style={{ padding: '0.75rem' }}>
                       <summary style={{ fontWeight: 600, cursor: 'pointer' }}>
                         Q{i + 1}: {pq.question}
                       </summary>
-                      <p style={{ marginTop: '0.5rem', color: '#475569' }}>{pq.model_answer}</p>
+                      <p className="text-secondary" style={{ marginTop: '0.5rem' }}>{pq.model_answer}</p>
                     </details>
                   ))}
                 </div>
@@ -295,7 +293,7 @@ const LearningPage = () => {
                   {(activeSet.quiz_questions || []).map((q, qIdx) => {
                     const qid = String(q.id || qIdx + 1);
                     return (
-                      <div key={qid} style={{ marginBottom: '1rem', padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                      <div key={qid} className="surface-subtle" style={{ marginBottom: '1rem', padding: '0.85rem' }}>
                         <div style={{ fontWeight: 600, marginBottom: '0.5rem' }}>
                           {qIdx + 1}. {q.question}
                         </div>
@@ -316,7 +314,7 @@ const LearningPage = () => {
                   <button className="btn btn-primary" onClick={handleSubmitQuiz}>Submit Quiz</button>
 
                   {quizResult && (
-                    <div style={{ marginTop: '1rem', padding: '1rem', background: '#eef2ff', borderRadius: '8px' }}>
+                    <div className="highlight-banner" style={{ marginTop: '1rem', padding: '1rem' }}>
                       <strong>Score: {quizResult.score}%</strong> ({quizResult.correct_answers}/{quizResult.total_questions} correct)
                       {(quizResult.answers_detail || []).map((d, i) => (
                         <div key={i} style={{ marginTop: '0.45rem', fontSize: '0.83rem' }}>

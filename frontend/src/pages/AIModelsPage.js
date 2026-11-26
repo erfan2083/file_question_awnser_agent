@@ -189,17 +189,18 @@ const AIModelsPage = () => {
                 onClick={() => handleSelectProvider(p)}
                 style={{
                   padding: '0.75rem',
-                  borderRadius: '10px',
-                  border: active ? '2px solid #4f46e5' : '1px solid #e2e8f0',
-                  background: active ? '#eef2ff' : '#f8fafc',
+                  borderRadius: '14px',
+                  border: active ? '2px solid var(--primary)' : '1px solid var(--border)',
+                  background: active ? 'var(--primary-soft)' : 'var(--bg-subtle)',
                   cursor: 'pointer',
+                  transition: 'border-color 0.2s var(--ease-apple), background 0.2s var(--ease-apple)',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '0.88rem' }}>{p.label}</strong>
-                  <Cpu size={15} color="#4f46e5" />
+                  <Cpu size={15} color="var(--primary)" />
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
+                <div className="text-muted" style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>
                   {p.description}
                 </div>
                 <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
@@ -406,17 +407,15 @@ const AIModelsPage = () => {
               {connections.map((conn) => (
                 <div
                   key={conn.id}
+                  className="surface-subtle"
                   style={{
                     padding: '0.85rem',
-                    borderRadius: '10px',
-                    border: '1px solid #e2e8f0',
-                    background: '#ffffff',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
                     <div>
                       <strong>{conn.name}</strong>
-                      <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      <div className="text-muted" style={{ fontSize: '0.78rem' }}>
                         {conn.provider_label} • Key: {conn.api_key_masked || 'None'}
                       </div>
                     </div>
@@ -426,7 +425,7 @@ const AIModelsPage = () => {
                     </div>
                   </div>
 
-                  <div style={{ fontSize: '0.8rem', marginTop: '0.45rem', color: '#334155' }}>
+                  <div className="text-secondary" style={{ fontSize: '0.8rem', marginTop: '0.45rem' }}>
                     {conn.chat_model && <div>Chat: <code>{conn.chat_model}</code></div>}
                     {conn.embedding_model && <div>Embedding: <code>{conn.embedding_model}</code></div>}
                     {conn.vision_model && <div>Vision: <code>{conn.vision_model}</code></div>}
@@ -475,7 +474,7 @@ const AIModelsPage = () => {
                       <Edit3 size={13} /> Edit
                     </button>
                     <button className="btn btn-ghost btn-sm" onClick={() => handleDelete(conn.id)}>
-                      <Trash2 size={13} color="#dc2626" />
+                      <Trash2 size={13} color="var(--danger)" />
                     </button>
                   </div>
                 </div>

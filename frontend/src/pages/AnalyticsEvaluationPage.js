@@ -154,9 +154,9 @@ const AnalyticsEvaluationPage = () => {
 
           <div className="grid-2">
             <div className="card">
-              <div className="card-title" style={{ marginBottom: '0.75rem' }}>Frequent Topics & Concepts</div>
+              <div className="card-title" style={{ marginBottom: '0.75rem' }}>Frequent Topics &amp; Concepts</div>
               {(analytics.frequent_topics || []).length === 0 ? (
-                <small style={{ color: '#64748b' }}>No topic data yet.</small>
+                <small className="text-muted">No topic data yet.</small>
               ) : (
                 analytics.frequent_topics.map((t, i) => (
                   <div key={i} style={{ marginBottom: '0.5rem' }}>
@@ -164,12 +164,12 @@ const AnalyticsEvaluationPage = () => {
                       <span>{t.topic}</span>
                       <strong>{t.count}</strong>
                     </div>
-                    <div style={{ height: 7, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden' }}>
+                    <div style={{ height: 7, background: 'var(--bg-subtle)', borderRadius: 99, overflow: 'hidden', border: '1px solid var(--border-subtle)' }}>
                       <div
                         style={{
                           width: `${Math.round((t.count / maxTopic) * 100)}%`,
                           height: '100%',
-                          background: '#4f46e5',
+                          background: 'var(--primary)',
                         }}
                       />
                     </div>
@@ -179,9 +179,9 @@ const AnalyticsEvaluationPage = () => {
             </div>
 
             <div className="card">
-              <div className="card-title" style={{ marginBottom: '0.75rem' }}>Most Cited & Viewed Documents</div>
+              <div className="card-title" style={{ marginBottom: '0.75rem' }}>Most Cited &amp; Viewed Documents</div>
               {(analytics.top_documents || []).length === 0 ? (
-                <small style={{ color: '#64748b' }}>No documents yet.</small>
+                <small className="text-muted">No documents yet.</small>
               ) : (
                 <div className="table-wrap">
                   <table className="data-table">
@@ -209,12 +209,12 @@ const AnalyticsEvaluationPage = () => {
 
           <div className="grid-2">
             <div className="card">
-              <div className="card-title" style={{ marginBottom: '0.6rem' }}>Frequent Searches & Questions</div>
+              <div className="card-title" style={{ marginBottom: '0.6rem' }}>Frequent Searches &amp; Questions</div>
               {(analytics.frequent_queries || []).length === 0 ? (
-                <small style={{ color: '#64748b' }}>No queries recorded yet.</small>
+                <small className="text-muted">No queries recorded yet.</small>
               ) : (
                 analytics.frequent_queries.map((fq, i) => (
-                  <div key={i} style={{ padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between' }}>
+                  <div key={i} className="divider-row" style={{ padding: '0.4rem 0', display: 'flex', justifyContent: 'space-between' }}>
                     <span>{fq.query}</span>
                     <span className="badge badge-neutral">{fq.count}</span>
                   </div>
@@ -225,12 +225,12 @@ const AnalyticsEvaluationPage = () => {
             <div className="card">
               <div className="card-title" style={{ marginBottom: '0.6rem' }}>Unanswered / Evidence-Gap Questions</div>
               {(analytics.unanswered_questions || []).length === 0 ? (
-                <small style={{ color: '#16a34a' }}>No evidence gaps recorded.</small>
+                <small className="text-success">No evidence gaps recorded.</small>
               ) : (
                 analytics.unanswered_questions.map((uq, i) => (
-                  <div key={i} style={{ padding: '0.45rem 0', borderBottom: '1px solid #f1f5f9', fontSize: '0.83rem' }}>
+                  <div key={i} className="divider-row" style={{ padding: '0.45rem 0', fontSize: '0.83rem' }}>
                     <strong>{uq.query}</strong>
-                    <div style={{ color: '#b45309', fontSize: '0.75rem' }}>
+                    <div className="text-warning" style={{ fontSize: '0.75rem' }}>
                       {uq.source} • {uq.reason}
                     </div>
                   </div>
@@ -350,7 +350,7 @@ const AnalyticsEvaluationPage = () => {
             </div>
 
             {compareResult && (
-              <div style={{ padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', marginBottom: '0.85rem' }}>
+              <div className="surface-subtle" style={{ padding: '0.75rem', marginBottom: '0.85rem' }}>
                 <strong>Delta (Run B - Run A):</strong>{' '}
                 Score {compareResult.deltas.average_score >= 0 ? '+' : ''}{compareResult.deltas.average_score} •{' '}
                 Retrieval {compareResult.deltas.avg_retrieval_score >= 0 ? '+' : ''}{compareResult.deltas.avg_retrieval_score} •{' '}
@@ -395,7 +395,7 @@ const AnalyticsEvaluationPage = () => {
             <div className="card">
               <div className="card-title" style={{ marginBottom: '0.5rem' }}>Test Queries ({testQueries.length})</div>
               {testQueries.map((tq) => (
-                <div key={tq.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                <div key={tq.id} className="divider-row" style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0' }}>
                   <span>{tq.query}</span>
                   <button
                     className="btn btn-ghost btn-sm"

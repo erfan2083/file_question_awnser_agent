@@ -101,21 +101,18 @@ const ResearchPage = ({ onInspectCitation }) => {
         </div>
       </form>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1rem' }}>
+      <div className="split-layout">
         <div className="card">
           <div className="card-title" style={{ marginBottom: '0.6rem' }}>Research History</div>
           {reports.length === 0 ? (
-            <div style={{ color: '#64748b', fontSize: '0.84rem' }}>No research reports yet.</div>
+            <div className="text-muted" style={{ fontSize: '0.84rem' }}>No research reports yet.</div>
           ) : (
             reports.map((r) => (
               <div
                 key={r.id}
                 onClick={() => setActiveReport(r)}
+                className={`selectable-item ${activeReport?.id === r.id ? 'active' : ''}`}
                 style={{
-                  padding: '0.55rem',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  background: activeReport?.id === r.id ? '#eef2ff' : 'transparent',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -167,19 +164,19 @@ const ResearchPage = ({ onInspectCitation }) => {
                   {(activeReport.key_findings || []).map((f, i) => (
                     <div key={i} style={{ marginBottom: '0.55rem', fontSize: '0.85rem' }}>
                       <strong>• {f.claim}</strong>
-                      {f.evidence && <div style={{ color: '#64748b' }}>{f.evidence}</div>}
+                      {f.evidence && <div className="text-muted">{f.evidence}</div>}
                     </div>
                   ))}
                 </div>
                 <div className="card">
-                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Consensus & Divergences</div>
+                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Consensus &amp; Divergences</div>
                   {(activeReport.consensus_points || []).map((c, i) => (
-                    <div key={`c-${i}`} style={{ marginBottom: '0.4rem', color: '#15803d', fontSize: '0.84rem' }}>
+                    <div key={`c-${i}`} className="text-success" style={{ marginBottom: '0.4rem', fontSize: '0.84rem' }}>
                       ✓ {c.point}
                     </div>
                   ))}
                   {(activeReport.divergence_points || []).map((d, i) => (
-                    <div key={`d-${i}`} style={{ marginBottom: '0.4rem', color: '#b45309', fontSize: '0.84rem' }}>
+                    <div key={`d-${i}`} className="text-warning" style={{ marginBottom: '0.4rem', fontSize: '0.84rem' }}>
                       ⚡ <strong>{d.topic}</strong>: {d.perspectives}
                     </div>
                   ))}

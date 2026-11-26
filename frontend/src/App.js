@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import AppShell from './components/layout/AppShell';
 import AuthPage from './pages/AuthPage';
@@ -37,8 +38,9 @@ const AuthenticatedApp = () => {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
-        Loading KnowFlow AI...
+      <div className="app-boot-screen">
+        <div className="boot-orb" aria-hidden="true" />
+        <div className="boot-label">Loading KnowFlow AI...</div>
       </div>
     );
   }
@@ -49,25 +51,27 @@ const AuthenticatedApp = () => {
 
   return (
     <WorkspaceProvider>
-      <AppShell activeCitation={activeCitation} onCloseCitation={() => setActiveCitation(null)}>
-        <Routes>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/documents" element={<DocumentsPage />} />
-          <Route path="/documents/:id" element={<DocumentDetailPage />} />
-          <Route path="/chat" element={<ChatPage onInspectCitation={setActiveCitation} />} />
-          <Route path="/chat/:sessionId" element={<ChatPage onInspectCitation={setActiveCitation} />} />
-          <Route path="/search" element={<SearchPage />} />
-          <Route path="/compare" element={<ComparisonPage onInspectCitation={setActiveCitation} />} />
-          <Route path="/knowledge" element={<KnowledgeStudioPage />} />
-          <Route path="/research" element={<ResearchPage onInspectCitation={setActiveCitation} />} />
-          <Route path="/learning" element={<LearningPage />} />
-          <Route path="/notes" element={<NotesPage />} />
-          <Route path="/analytics" element={<AnalyticsEvaluationPage />} />
-          <Route path="/ai-models" element={<AIModelsPage />} />
-          <Route path="/workspace" element={<WorkspaceSettingsPage />} />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </AppShell>
+      <div className="workspace-entrance">
+        <AppShell activeCitation={activeCitation} onCloseCitation={() => setActiveCitation(null)}>
+          <Routes>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/documents" element={<DocumentsPage />} />
+            <Route path="/documents/:id" element={<DocumentDetailPage />} />
+            <Route path="/chat" element={<ChatPage onInspectCitation={setActiveCitation} />} />
+            <Route path="/chat/:sessionId" element={<ChatPage onInspectCitation={setActiveCitation} />} />
+            <Route path="/search" element={<SearchPage />} />
+            <Route path="/compare" element={<ComparisonPage onInspectCitation={setActiveCitation} />} />
+            <Route path="/knowledge" element={<KnowledgeStudioPage />} />
+            <Route path="/research" element={<ResearchPage onInspectCitation={setActiveCitation} />} />
+            <Route path="/learning" element={<LearningPage />} />
+            <Route path="/notes" element={<NotesPage />} />
+            <Route path="/analytics" element={<AnalyticsEvaluationPage />} />
+            <Route path="/ai-models" element={<AIModelsPage />} />
+            <Route path="/workspace" element={<WorkspaceSettingsPage />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </AppShell>
+      </div>
     </WorkspaceProvider>
   );
 };
@@ -75,15 +79,17 @@ const AuthenticatedApp = () => {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <LanguageProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <BrowserRouter>
-              <AuthenticatedApp />
-            </BrowserRouter>
-          </AuthProvider>
-        </ToastProvider>
-      </LanguageProvider>
+      <ThemeProvider>
+        <LanguageProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <AuthenticatedApp />
+              </BrowserRouter>
+            </AuthProvider>
+          </ToastProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

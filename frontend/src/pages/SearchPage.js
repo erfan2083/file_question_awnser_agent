@@ -110,7 +110,7 @@ const SearchPage = () => {
 
       {data && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', color: '#64748b', fontSize: '0.84rem' }}>
+          <div className="text-muted" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.75rem', fontSize: '0.84rem' }}>
             <span>
               Found <strong>{data.count}</strong> result(s) in {data.response_time_ms} ms (mode: {data.mode})
             </span>
@@ -131,12 +131,13 @@ const SearchPage = () => {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '0.5rem' }}>
                       <div>
                         <strong
-                          style={{ color: '#4f46e5', cursor: 'pointer', fontSize: '0.96rem' }}
+                          className="text-primary-accent"
+                          style={{ cursor: 'pointer', fontSize: '0.96rem' }}
                           onClick={() => navigate(`/documents/${r.document_id}?page=${r.page_number || 1}&chunk=${r.chunk_index}`)}
                         >
                           {r.document_title}
                         </strong>
-                        <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        <div className="text-muted" style={{ fontSize: '0.76rem' }}>
                           {r.file_type.toUpperCase()} • Page {r.page_number || 'N/A'}
                           {r.section_title ? ` • ${r.section_title}` : ''}
                           {r.collection_name ? ` • ${r.collection_name}` : ''}
@@ -167,7 +168,7 @@ const SearchPage = () => {
                     </div>
 
                     {isOpen && (r.surrounding_context?.previous || r.surrounding_context?.next) && (
-                      <div style={{ marginTop: '0.6rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', fontSize: '0.8rem', color: '#475569' }}>
+                      <div className="surface-subtle text-secondary" style={{ marginTop: '0.6rem', padding: '0.75rem', fontSize: '0.8rem' }}>
                         {r.surrounding_context.previous && (
                           <div style={{ marginBottom: '0.45rem' }}>
                             <strong>Previous passage:</strong> {r.surrounding_context.previous}

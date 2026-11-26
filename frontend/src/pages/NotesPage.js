@@ -126,7 +126,7 @@ const NotesPage = () => {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '290px 1fr', gap: '1rem' }}>
+      <div className="split-layout">
         <div className="card">
           <input
             className="input"
@@ -150,19 +150,15 @@ const NotesPage = () => {
 
           <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
             {notes.length === 0 ? (
-              <div style={{ color: '#64748b', fontSize: '0.84rem' }}>No notes in this workspace yet.</div>
+              <div className="text-muted" style={{ fontSize: '0.84rem' }}>No notes in this workspace yet.</div>
             ) : (
               notes.map((n) => (
                 <div
                   key={n.id}
                   onClick={() => selectNote(n)}
+                  className={`selectable-item divider-row ${activeNote?.id === n.id ? 'active' : ''}`}
                   style={{
-                    padding: '0.55rem',
-                    borderRadius: '8px',
-                    cursor: 'pointer',
-                    background: activeNote?.id === n.id ? '#eef2ff' : 'transparent',
                     marginBottom: '0.35rem',
-                    borderBottom: '1px solid #f1f5f9',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -172,7 +168,7 @@ const NotesPage = () => {
                     </strong>
                     <span className="badge badge-neutral">{n.note_type}</span>
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                  <div className="text-muted" style={{ fontSize: '0.74rem' }}>
                     {n.category || 'Uncategorized'}
                     {n.linked_document_title ? ` • ${n.linked_document_title}` : ''}
                   </div>
@@ -262,7 +258,7 @@ const NotesPage = () => {
           </div>
 
           {activeNote && (
-            <div style={{ marginBottom: '1rem', padding: '0.75rem', background: '#f8fafc', borderRadius: '8px' }}>
+            <div className="surface-subtle" style={{ marginBottom: '1rem', padding: '0.75rem' }}>
               <div className="form-label" style={{ marginBottom: '0.4rem' }}>
                 <Link2 size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
                 Connected Notes

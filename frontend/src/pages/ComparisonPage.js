@@ -96,7 +96,7 @@ const ComparisonPage = ({ onInspectCitation }) => {
         </div>
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.8rem' }}>
           {readyDocs.length === 0 ? (
-            <small style={{ color: '#64748b' }}>No READY documents in this workspace yet.</small>
+            <small className="text-muted">No READY documents in this workspace yet.</small>
           ) : (
             readyDocs.map((d) => (
               <button
@@ -125,21 +125,18 @@ const ComparisonPage = ({ onInspectCitation }) => {
         </div>
       </form>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1rem' }}>
+      <div className="split-layout">
         <div className="card">
           <div className="card-title" style={{ marginBottom: '0.6rem' }}>Saved Comparisons</div>
           {comparisons.length === 0 ? (
-            <div style={{ color: '#64748b', fontSize: '0.84rem' }}>No comparisons run yet.</div>
+            <div className="text-muted" style={{ fontSize: '0.84rem' }}>No comparisons run yet.</div>
           ) : (
             comparisons.map((c) => (
               <div
                 key={c.id}
                 onClick={() => setActiveComp(c)}
+                className={`selectable-item ${activeComp?.id === c.id ? 'active' : ''}`}
                 style={{
-                  padding: '0.55rem',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  background: activeComp?.id === c.id ? '#eef2ff' : 'transparent',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -150,7 +147,7 @@ const ComparisonPage = ({ onInspectCitation }) => {
                   <div style={{ fontWeight: 600, fontSize: '0.83rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {c.title}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                  <div className="text-muted" style={{ fontSize: '0.72rem' }}>
                     {(c.document_titles || []).length} docs
                   </div>
                 </div>
@@ -205,7 +202,7 @@ const ComparisonPage = ({ onInspectCitation }) => {
                 <div className="card">
                   <div className="card-title" style={{ marginBottom: '0.5rem' }}>Similarities</div>
                   {(activeComp.similarities || []).length === 0 ? (
-                    <small style={{ color: '#64748b' }}>None highlighted.</small>
+                    <small className="text-muted">None highlighted.</small>
                   ) : (
                     <ul style={{ paddingInlineStart: '1.15rem' }}>
                       {activeComp.similarities.map((s, i) => (
@@ -218,7 +215,7 @@ const ComparisonPage = ({ onInspectCitation }) => {
                 <div className="card">
                   <div className="card-title" style={{ marginBottom: '0.5rem' }}>Key Differences</div>
                   {(activeComp.differences || []).length === 0 ? (
-                    <small style={{ color: '#64748b' }}>None highlighted.</small>
+                    <small className="text-muted">None highlighted.</small>
                   ) : (
                     activeComp.differences.map((d, i) => (
                       <div key={i} style={{ marginBottom: '0.5rem' }}>
@@ -231,7 +228,7 @@ const ComparisonPage = ({ onInspectCitation }) => {
 
               <div className="grid-2">
                 <div className="card">
-                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Methods & Findings</div>
+                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Methods &amp; Findings</div>
                   {(activeComp.methods_comparison || []).map((m, i) => (
                     <div key={`m-${i}`} style={{ marginBottom: '0.45rem' }}>
                       <strong>{m.document} (Methods):</strong> {m.methods}
@@ -245,20 +242,20 @@ const ComparisonPage = ({ onInspectCitation }) => {
                 </div>
 
                 <div className="card">
-                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Strengths & Limitations</div>
+                  <div className="card-title" style={{ marginBottom: '0.5rem' }}>Strengths &amp; Limitations</div>
                   {(activeComp.strengths_limitations || []).map((sl, i) => (
                     <div key={i} style={{ marginBottom: '0.55rem' }}>
                       <strong>{sl.document}</strong>
-                      <div style={{ fontSize: '0.82rem', color: '#15803d' }}>+ {sl.strengths}</div>
-                      <div style={{ fontSize: '0.82rem', color: '#b45309' }}>- {sl.limitations}</div>
+                      <div className="text-success" style={{ fontSize: '0.82rem' }}>+ {sl.strengths}</div>
+                      <div className="text-warning" style={{ fontSize: '0.82rem' }}>- {sl.limitations}</div>
                     </div>
                   ))}
                 </div>
               </div>
 
               {(activeComp.contradictions || []).length > 0 && (
-                <div className="card" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
-                  <div className="card-title" style={{ color: '#b91c1c', marginBottom: '0.5rem' }}>
+                <div className="card danger-banner">
+                  <div className="card-title text-danger" style={{ marginBottom: '0.5rem' }}>
                     <AlertTriangle size={15} style={{ verticalAlign: 'middle', marginInlineEnd: 5 }} />
                     Verified Contradictions
                   </div>

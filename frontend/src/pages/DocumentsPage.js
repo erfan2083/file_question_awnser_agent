@@ -207,7 +207,7 @@ const DocumentsPage = () => {
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '250px 1fr', gap: '1rem' }}>
+      <div className="split-layout">
         {/* Left Collections & Tags Column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <div className="card">
@@ -255,7 +255,7 @@ const DocumentsPage = () => {
             </div>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {tags.length === 0 ? (
-                <small style={{ color: '#64748b' }}>No tags yet</small>
+                <small className="text-muted">No tags yet</small>
               ) : (
                 tags.map((t) => (
                   <span key={t.id} className="badge badge-primary">
@@ -298,11 +298,11 @@ const DocumentsPage = () => {
                 onChange={(e) => handleUploadFiles(e.target.files)}
               />
               <label htmlFor="docs-page-upload" style={{ cursor: 'pointer', display: 'block' }}>
-                <Upload size={24} color="#4f46e5" style={{ marginBottom: '0.35rem' }} />
+                <Upload size={24} color="var(--primary)" style={{ marginBottom: '0.35rem' }} />
                 <div>
                   <strong>{uploading ? 'Uploading & Indexing...' : 'Drag & Drop multiple files or click to upload'}</strong>
                 </div>
-                <small style={{ color: '#64748b' }}>Supports PDF, DOCX, PPTX, TXT, Markdown, JPG, PNG</small>
+                <small className="text-muted">Supports PDF, DOCX, PPTX, TXT, Markdown, JPG, PNG</small>
               </label>
             </div>
           )}
@@ -370,13 +370,14 @@ const DocumentsPage = () => {
                         </td>
                         <td>
                           <div
-                            style={{ fontWeight: 600, cursor: 'pointer', color: '#4f46e5' }}
+                            className="text-primary-accent"
+                            style={{ fontWeight: 600, cursor: 'pointer' }}
                             onClick={() => navigate(`/documents/${doc.id}`)}
                           >
                             {doc.title}
                           </div>
                           {doc.description && (
-                            <div style={{ fontSize: '0.76rem', color: '#64748b' }}>{doc.description}</div>
+                            <div className="text-muted" style={{ fontSize: '0.76rem' }}>{doc.description}</div>
                           )}
                           {doc.is_duplicate && (
                             <span className="badge badge-warning" style={{ marginTop: 4 }}>
@@ -391,7 +392,7 @@ const DocumentsPage = () => {
                         </td>
                         <td>
                           <span className="badge badge-neutral">{doc.file_type.toUpperCase()}</span>
-                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 3 }}>
+                          <div className="text-muted" style={{ fontSize: '0.75rem', marginTop: 3 }}>
                             {(doc.file_size / 1024).toFixed(1)} KB • {doc.num_pages}p • v{doc.current_version}
                           </div>
                         </td>
@@ -399,11 +400,11 @@ const DocumentsPage = () => {
                           <span className={`badge ${STATUS_BADGE[doc.status] || 'badge-neutral'}`}>
                             {doc.status}
                           </span>
-                          <div style={{ fontSize: '0.74rem', color: '#64748b', marginTop: 3 }}>
+                          <div className="text-muted" style={{ fontSize: '0.74rem', marginTop: 3 }}>
                             {doc.num_chunks} chunks
                           </div>
                           {doc.error_message && (
-                            <div style={{ fontSize: '0.72rem', color: '#dc2626', maxWidth: 180 }}>
+                            <div className="text-danger" style={{ fontSize: '0.72rem', maxWidth: 180 }}>
                               {doc.error_message}
                             </div>
                           )}
@@ -455,7 +456,7 @@ const DocumentsPage = () => {
                                   title="Delete"
                                   onClick={() => handleDeleteDoc(doc)}
                                 >
-                                  <Trash2 size={14} color="#dc2626" />
+                                  <Trash2 size={14} color="var(--danger)" />
                                 </button>
                               </>
                             )}

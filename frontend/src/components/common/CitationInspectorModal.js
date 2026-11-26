@@ -37,10 +37,10 @@ const CitationInspectorModal = ({ citation, onClose }) => {
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <FileText size={18} color="#4f46e5" />
+            <FileText size={18} color="var(--primary)" />
             <div>
               <strong>{citation.document_title || 'Source Document'}</strong>
-              <div style={{ fontSize: '0.76rem', color: '#64748b' }}>
+              <div className="text-muted" style={{ fontSize: '0.76rem' }}>
                 Page {targetPage}
                 {citation.section_title ? ` • ${citation.section_title}` : ''}
               </div>
@@ -53,15 +53,13 @@ const CitationInspectorModal = ({ citation, onClose }) => {
 
         <div className="modal-body">
           <div
+            className="highlight-banner"
             style={{
-              background: '#eef2ff',
-              border: '1px solid #c7d2fe',
-              borderRadius: '8px',
               padding: '0.85rem',
               marginBottom: '1rem',
             }}
           >
-            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#4f46e5', marginBottom: '0.3rem' }}>
+            <div className="text-primary-accent" style={{ fontSize: '0.75rem', fontWeight: 700, marginBottom: '0.3rem' }}>
               CITED EXCERPT
             </div>
             <div
@@ -73,10 +71,10 @@ const CitationInspectorModal = ({ citation, onClose }) => {
           </div>
 
           {loading ? (
-            <p style={{ color: '#64748b' }}>Loading full page context...</p>
+            <p className="text-muted">Loading full page context...</p>
           ) : pageObj ? (
             <div>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '0.45rem' }}>
+              <div className="text-secondary" style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.45rem' }}>
                 PAGE {pageObj.page_number} CONTEXT
               </div>
               {pageObj.chunks.map((ch) => {
@@ -89,15 +87,15 @@ const CitationInspectorModal = ({ citation, onClose }) => {
                     style={{
                       padding: '0.65rem 0.8rem',
                       marginBottom: '0.5rem',
-                      borderRadius: '8px',
-                      border: isCited ? '2px solid #4f46e5' : '1px solid #e2e8f0',
-                      background: isCited ? '#f5f7ff' : '#ffffff',
+                      borderRadius: '10px',
+                      border: isCited ? '2px solid var(--primary)' : '1px solid var(--border)',
+                      background: isCited ? 'var(--primary-soft)' : 'var(--bg-elevated)',
                       whiteSpace: 'pre-wrap',
                       fontSize: '0.84rem',
                     }}
                   >
                     {ch.section_title && (
-                      <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748b', marginBottom: '0.2rem' }}>
+                      <div className="text-muted" style={{ fontSize: '0.72rem', fontWeight: 700, marginBottom: '0.2rem' }}>
                         {ch.section_title}
                       </div>
                     )}

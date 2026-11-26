@@ -12,17 +12,20 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
   Network,
   Plus,
   Search,
   Settings,
   StickyNote,
+  Sun,
 } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from 'react-query';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
 import { useToast } from '../../context/ToastContext';
 import { notificationsApi, workspacesApi } from '../../services/api';
 import QuickUploadModal from '../common/QuickUploadModal';
@@ -39,6 +42,7 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
     refreshWorkspaces,
   } = useWorkspace();
   const { lang, t, toggleLanguage } = useLanguage();
+  const { isDark, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -97,6 +101,13 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
 
   return (
     <div className="app-shell">
+      {sidebarOpen && (
+        <div
+          className="sidebar-scrim"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`app-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
           <div className="brand-logo">K</div>
@@ -156,22 +167,14 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
               {t('quickUpload')}
             </button>
           )}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '0.8rem',
-              color: '#94a3b8',
-            }}
-          >
+          <div className="sidebar-user-row">
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
               <BookOpen size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
               {user?.username}
             </span>
             <button
               className="btn btn-ghost btn-sm"
-              style={{ color: '#cbd5e1', padding: '0.25rem 0.45rem' }}
+              style={{ padding: '0.25rem 0.5rem' }}
               onClick={logout}
               title={t('logout')}
             >
@@ -192,7 +195,7 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
           </button>
 
           <form className="topbar-search" onSubmit={handleGlobalSearch}>
-            <Search size={15} color="#64748b" />
+            <Search size={15} />
             <input
               value={quickSearch}
               onChange={(e) => setQuickSearch(e.target.value)}
@@ -201,6 +204,15 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
           </form>
 
           <div className="topbar-actions">
+            <button
+              className="icon-btn"
+              onClick={toggleTheme}
+              title={isDark ? 'Switch to Apple Daylight mode' : 'Switch to Cosmic Dark mode'}
+              aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {isDark ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+
             <button
               className="btn btn-secondary btn-sm"
               onClick={toggleLanguage}
@@ -242,10 +254,9 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
                   {pendingInvitations.map((inv) => (
                     <div
                       key={inv.id}
+                      className="highlight-banner"
                       style={{
-                        padding: '0.6rem',
-                        borderRadius: '8px',
-                        background: '#eef2ff',
+                        padding: '0.65rem',
                         marginBottom: '0.5rem',
                         fontSize: '0.8rem',
                       }}
@@ -271,18 +282,18 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
                   ))}
 
                   {notifications.length === 0 && pendingInvitations.length === 0 ? (
-                    <div style={{ color: '#64748b', fontSize: '0.82rem', padding: '0.75rem 0' }}>
+                    <div className="text-muted" style={{ fontSize: '0.82rem', padding: '0.75rem 0' }}>
                       You are all caught up.
                     </div>
                   ) : (
                     notifications.slice(0, 12).map((n) => (
                       <div
                         key={n.id}
+                        className="divider-row"
                         style={{
                           padding: '0.55rem',
                           borderRadius: '8px',
-                          background: n.is_read ? 'transparent' : '#f8fafc',
-                          borderBottom: '1px solid #f1f5f9',
+                          background: n.is_read ? 'transparent' : 'var(--bg-subtle)',
                           fontSize: '0.8rem',
                           cursor: 'pointer',
                         }}
@@ -298,7 +309,7 @@ const AppShell = ({ children, activeCitation, onCloseCitation }) => {
                         }}
                       >
                         <div style={{ fontWeight: n.is_read ? 500 : 700 }}>{n.title}</div>
-                        {n.message && <div style={{ color: '#64748b' }}>{n.message}</div>}
+                        {n.message && <div className="text-muted">{n.message}</div>}
                       </div>
                     ))
                   )}

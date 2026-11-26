@@ -218,12 +218,8 @@ const ChatPage = ({ onInspectCitation }) => {
                 setActiveSessionId(s.id);
                 navigate(`/chat/${s.id}`);
               }}
+              className={`selectable-item ${activeSessionId === s.id ? 'active' : ''}`}
               style={{
-                padding: '0.55rem 0.65rem',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                background: activeSessionId === s.id ? '#eef2ff' : 'transparent',
-                border: activeSessionId === s.id ? '1px solid #c7d2fe' : '1px solid transparent',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -234,7 +230,7 @@ const ChatPage = ({ onInspectCitation }) => {
                 <div style={{ fontWeight: 600, fontSize: '0.84rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {s.title || `Session ${s.id}`}
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                <div className="text-muted" style={{ fontSize: '0.72rem' }}>
                   {s.message_count} msgs {s.is_shared ? '• Shared' : ''}
                 </div>
               </div>
@@ -254,7 +250,7 @@ const ChatPage = ({ onInspectCitation }) => {
       {/* Main Chat Panel */}
       <div className="chat-main">
         {/* Scope & Mode Bar */}
-        <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', background: '#ffffff' }}>
+        <div className="chat-toolbar">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
               {MODES.map((m) => (
@@ -374,8 +370,8 @@ const ChatPage = ({ onInspectCitation }) => {
                   </div>
 
                   {!isUser && citations.length > 0 && (
-                    <div style={{ marginTop: '0.75rem', paddingTop: '0.6rem', borderTop: '1px solid #e2e8f0' }}>
-                      <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748b', marginBottom: '0.35rem' }}>
+                    <div className="divider-top" style={{ marginTop: '0.75rem', paddingTop: '0.6rem' }}>
+                      <div className="text-muted" style={{ fontSize: '0.74rem', fontWeight: 700, marginBottom: '0.35rem' }}>
                         VERIFIED SOURCES
                       </div>
                       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -426,16 +422,7 @@ const ChatPage = ({ onInspectCitation }) => {
         </div>
 
         {/* Input */}
-        <form
-          onSubmit={handleSend}
-          style={{
-            padding: '0.75rem 1rem',
-            borderTop: '1px solid #e2e8f0',
-            display: 'flex',
-            gap: '0.6rem',
-            background: '#ffffff',
-          }}
-        >
+        <form onSubmit={handleSend} className="chat-composer">
           <textarea
             className="textarea"
             rows={2}

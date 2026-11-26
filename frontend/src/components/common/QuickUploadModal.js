@@ -78,9 +78,9 @@ const QuickUploadModal = ({ open, onClose }) => {
                 onChange={(e) => handleFiles(e.target.files)}
               />
               <label htmlFor="quick-upload-input" style={{ cursor: 'pointer', display: 'block' }}>
-                <Upload size={28} color="#4f46e5" style={{ marginBottom: '0.4rem' }} />
+                <Upload size={28} color="var(--primary)" style={{ marginBottom: '0.4rem' }} />
                 <div><strong>Click or Drag & Drop multiple files</strong></div>
-                <small style={{ color: '#64748b' }}>PDF, DOCX, PPTX, TXT, MD, JPG, PNG</small>
+                <small className="text-muted">PDF, DOCX, PPTX, TXT, MD, JPG, PNG</small>
               </label>
             </div>
 

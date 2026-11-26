@@ -32,28 +32,45 @@ export const AuthProvider = ({ children }) => {
     loadProfile();
   }, [loadProfile]);
 
-  const handleAuthSuccess = (data) => {
+  const persistTokens = (data) => {
     localStorage.setItem('kf_access_token', data.access);
     localStorage.setItem('kf_refresh_token', data.refresh);
-    setUser(data.user);
-    loadProfile();
   };
 
-  const login = async (credentials) => {
+  const commitAuthSession = useCallback(
+    (data) => {
+      if (!data) return;
+      persistTokens(data);
+      setUser(data.user);
+      loadProfile();
+    },
+    [loadProfile]
+  );
+
+  const login = async (credentials, options = {}) => {
     const res = await authApi.login(credentials);
-    handleAuthSuccess(res.data);
+    persistTokens(res.data);
+    if (!options.deferCommit) {
+      commitAuthSession(res.data);
+    }
     return res.data;
   };
 
-  const register = async (payload) => {
+  const register = async (payload, options = {}) => {
     const res = await authApi.register(payload);
-    handleAuthSuccess(res.data);
+    persistTokens(res.data);
+    if (!options.deferCommit) {
+      commitAuthSession(res.data);
+    }
     return res.data;
   };
 
-  const demoLogin = async () => {
+  const demoLogin = async (options = {}) => {
     const res = await authApi.demoLogin();
-    handleAuthSuccess(res.data);
+    persistTokens(res.data);
+    if (!options.deferCommit) {
+      commitAuthSession(res.data);
+    }
     return res.data;
   };
 
@@ -75,6 +92,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         demoLogin,
+        commitAuthSession,
         logout,
         refreshProfile: loadProfile,
       }}

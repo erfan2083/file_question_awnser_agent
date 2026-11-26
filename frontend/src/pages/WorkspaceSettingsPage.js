@@ -205,7 +205,7 @@ const WorkspaceSettingsPage = () => {
           </div>
 
           {isAdmin && (
-            <form onSubmit={handleInvite} style={{ padding: '0.75rem', background: '#f8fafc', borderRadius: '8px', marginBottom: '0.85rem' }}>
+            <form onSubmit={handleInvite} className="surface-subtle" style={{ padding: '0.75rem', marginBottom: '0.85rem' }}>
               <div className="form-label" style={{ marginBottom: '0.35rem' }}>
                 <UserPlus size={13} style={{ verticalAlign: 'middle', marginInlineEnd: 4 }} />
                 Invite Member
@@ -243,17 +243,17 @@ const WorkspaceSettingsPage = () => {
           {members.map((m) => (
             <div
               key={m.id}
+              className="divider-row"
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 padding: '0.5rem 0',
-                borderBottom: '1px solid #f1f5f9',
               }}
             >
               <div>
                 <strong>{m.user?.username}</strong>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{m.user?.email}</div>
+                <div className="text-muted" style={{ fontSize: '0.75rem' }}>{m.user?.email}</div>
               </div>
               <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
                 {isAdmin && m.role !== 'OWNER' ? (
@@ -269,7 +269,7 @@ const WorkspaceSettingsPage = () => {
                       <option value="VIEWER">Viewer</option>
                     </select>
                     <button className="btn btn-ghost btn-sm" onClick={() => handleRemoveMember(m.id)}>
-                      <Trash2 size={13} color="#dc2626" />
+                      <Trash2 size={13} color="var(--danger)" />
                     </button>
                   </>
                 ) : (
@@ -295,15 +295,15 @@ const WorkspaceSettingsPage = () => {
         <div className="card">
           <div className="card-title" style={{ marginBottom: '0.6rem' }}>Workspace Activity Audit Log</div>
           {activities.length === 0 ? (
-            <div style={{ color: '#64748b', fontSize: '0.84rem' }}>No activity recorded yet.</div>
+            <div className="text-muted" style={{ fontSize: '0.84rem' }}>No activity recorded yet.</div>
           ) : (
             <div style={{ maxHeight: 400, overflowY: 'auto' }}>
               {activities.map((a) => (
-                <div key={a.id} style={{ padding: '0.45rem 0', borderBottom: '1px solid #f1f5f9', fontSize: '0.8rem' }}>
+                <div key={a.id} className="divider-row" style={{ padding: '0.45rem 0', fontSize: '0.8rem' }}>
                   <div>
                     <strong>{a.actor_name}</strong> • {a.action_type.replace(/_/g, ' ')}
                   </div>
-                  <div style={{ color: '#64748b' }}>
+                  <div className="text-muted">
                     {a.target_title} • {new Date(a.created_at).toLocaleString()}
                   </div>
                 </div>

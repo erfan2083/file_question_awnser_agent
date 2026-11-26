@@ -195,7 +195,7 @@ const DocumentDetailPage = () => {
       </div>
 
       {utilityOutput && (
-        <div className="card" style={{ marginBottom: '1rem', borderColor: '#c7d2fe', background: '#f5f7ff' }}>
+        <div className="card highlight-banner" style={{ marginBottom: '1rem' }}>
           <div className="card-header">
             <strong>Quick {utilityOutput.action?.toUpperCase()}</strong>
             <button className="btn btn-ghost btn-sm" onClick={() => setUtilityOutput(null)}>Dismiss</button>
@@ -225,23 +225,21 @@ const DocumentDetailPage = () => {
       </div>
 
       {tab === 'viewer' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: '1rem' }}>
+        <div className="split-layout">
           <div className="card" style={{ maxHeight: '72vh', overflowY: 'auto' }}>
-            <div className="card-title" style={{ marginBottom: '0.6rem' }}>Pages & Outline</div>
+            <div className="card-title" style={{ marginBottom: '0.6rem' }}>Pages &amp; Outline</div>
             {outline.length > 0 && (
               <div style={{ marginBottom: '0.85rem' }}>
                 {outline.map((item, idx) => (
                   <div
                     key={idx}
                     onClick={() => setActivePage(item.page || 1)}
+                    className={`selectable-item ${activePage === item.page ? 'active' : ''}`}
                     style={{
                       padding: '0.32rem 0.5rem',
                       paddingInlineStart: `${(item.level || 1) * 0.55}rem`,
                       fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      borderRadius: '6px',
-                      background: activePage === item.page ? '#eef2ff' : 'transparent',
-                      color: activePage === item.page ? '#4f46e5' : '#334155',
+                      color: activePage === item.page ? 'var(--primary)' : 'var(--text-secondary)',
                     }}
                   >
                     {item.title} (p.{item.page})
@@ -284,13 +282,13 @@ const DocumentDetailPage = () => {
                       style={{
                         padding: '0.8rem',
                         marginBottom: '0.65rem',
-                        borderRadius: '8px',
-                        border: isHighlighted ? '2px solid #4f46e5' : '1px solid #e2e8f0',
-                        background: isHighlighted ? '#eef2ff' : '#ffffff',
+                        borderRadius: '10px',
+                        border: isHighlighted ? '2px solid var(--primary)' : '1px solid var(--border)',
+                        background: isHighlighted ? 'var(--primary-soft)' : 'var(--bg-elevated)',
                         whiteSpace: 'pre-wrap',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b', marginBottom: '0.25rem' }}>
+                      <div className="text-muted" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', marginBottom: '0.25rem' }}>
                         <span>{ch.section_title || `Chunk #${ch.index + 1}`}</span>
                         <span>{ch.chunk_type}</span>
                       </div>
@@ -313,20 +311,20 @@ const DocumentDetailPage = () => {
               <span className="card-title">Version History</span>
             </div>
             {versions.map((ver) => (
-              <div key={ver.id} style={{ padding: '0.6rem 0', borderBottom: '1px solid #f1f5f9' }}>
+              <div key={ver.id} className="divider-row" style={{ padding: '0.6rem 0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <strong>Version {ver.version_number}</strong>
                   <span className="badge badge-neutral">{ver.num_chunks} chunks • {ver.num_pages}p</span>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: '#475569' }}>{ver.change_note}</div>
-                <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                <div className="text-secondary" style={{ fontSize: '0.8rem' }}>{ver.change_note}</div>
+                <div className="text-muted" style={{ fontSize: '0.73rem' }}>
                   {ver.uploaded_by_name} • {new Date(ver.created_at).toLocaleString()}
                 </div>
               </div>
             ))}
 
             {canEdit && (
-              <form onSubmit={handleUploadVersion} style={{ marginTop: '1rem', paddingTop: '0.8rem', borderTop: '1px solid #e2e8f0' }}>
+              <form onSubmit={handleUploadVersion} className="divider-top" style={{ marginTop: '1rem', paddingTop: '0.8rem' }}>
                 <div className="form-label">Upload New Version</div>
                 <input
                   type="file"
@@ -376,9 +374,9 @@ const DocumentDetailPage = () => {
                   <span className="badge badge-success">+{diffResult.added_lines} lines</span>
                   <span className="badge badge-danger">-{diffResult.removed_lines} lines</span>
                 </div>
-                <div style={{ maxHeight: 340, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                <div className="surface-subtle" style={{ maxHeight: 340, overflowY: 'auto' }}>
                   {diffResult.diff.length === 0 ? (
-                    <div style={{ padding: '0.8rem', color: '#64748b' }}>Versions have identical extracted text.</div>
+                    <div className="text-muted" style={{ padding: '0.8rem' }}>Versions have identical extracted text.</div>
                   ) : (
                     diffResult.diff.map((line, i) => (
                       <div
@@ -400,7 +398,7 @@ const DocumentDetailPage = () => {
                 </div>
               </div>
             ) : (
-              <div style={{ color: '#64748b', fontSize: '0.84rem' }}>
+              <div className="text-muted" style={{ fontSize: '0.84rem' }}>
                 Select two versions and click Run Diff to inspect exact line-by-line changes.
               </div>
             )}
@@ -423,13 +421,13 @@ const DocumentDetailPage = () => {
           ) : (
             <div className="grid-2">
               {docKnowledge.map((entry) => (
-                <div key={entry.id} style={{ padding: '0.75rem', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+                <div key={entry.id} className="surface-subtle" style={{ padding: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.3rem' }}>
                     <span className="badge badge-primary">{entry.entity_type}</span>
-                    <small style={{ color: '#64748b' }}>Page {entry.page_number || 'N/A'}</small>
+                    <small className="text-muted">Page {entry.page_number || 'N/A'}</small>
                   </div>
                   <strong>{entry.name}</strong>
-                  <p style={{ fontSize: '0.82rem', color: '#475569', marginTop: '0.25rem' }}>
+                  <p className="text-secondary" style={{ fontSize: '0.82rem', marginTop: '0.25rem' }}>
                     {entry.description}
                   </p>
                 </div>
@@ -442,11 +440,11 @@ const DocumentDetailPage = () => {
       {tab === 'comments' && (
         <div className="card">
           <div className="card-header">
-            <span className="card-title">Team Discussion & Annotations</span>
+            <span className="card-title">Team Discussion &amp; Annotations</span>
           </div>
           <form onSubmit={handleAddComment} style={{ marginBottom: '1rem' }}>
             {replyParentId && (
-              <div style={{ marginBottom: '0.4rem', fontSize: '0.8rem', color: '#4f46e5' }}>
+              <div className="text-primary-accent" style={{ marginBottom: '0.4rem', fontSize: '0.8rem' }}>
                 Replying to comment #{replyParentId}{' '}
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReplyParentId(null)}>
                   Cancel
@@ -470,10 +468,9 @@ const DocumentDetailPage = () => {
             comments.map((c) => (
               <div
                 key={c.id}
+                className="surface-subtle"
                 style={{
                   padding: '0.75rem',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
                   marginBottom: '0.65rem',
                   opacity: c.is_resolved ? 0.65 : 1,
                 }}
@@ -498,8 +495,9 @@ const DocumentDetailPage = () => {
                       marginTop: '0.5rem',
                       marginInlineStart: '1.25rem',
                       padding: '0.5rem',
-                      background: '#f8fafc',
-                      borderRadius: '6px',
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      borderRadius: '8px',
                       fontSize: '0.84rem',
                     }}
                   >
