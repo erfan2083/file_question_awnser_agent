@@ -467,3 +467,35 @@ class TestChatIntegration:
             format='json',
         )
         assert resp_empty.status_code == status.HTTP_200_OK
+
+    @patch('chat.views.RAGOrchestrator')
+    def test_send_message_stream_sse(self, mock_rag, api_client, sample_chat_session):
+        """SSE streaming endpoint yields session, status/token, and done events and persists messages."""
+        mock_rag.return_value.process_query.return_value = {
+            'answer': 'Streamed grounded answer.',
+            'citations': [{'document_id': 1, 'document_title': 'Doc', 'page': 1, 'snippet': 'abc'}],
+            'metadata': {'intent': 'RAG_QUERY', 'has_sufficient_evidence': True},
+            'error': '',
+        }
+
+        response = api_client.post(
+            f'/api/chat/sessions/{sample_chat_session.id}/messages/stream/',
+            {'content': 'Explain streaming', 'document_ids': []},
+            format='json',
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response['Content-Type'].startswith('text/event-stream')
+        raw_sse = b''.join(response.streaming_content).decode('utf-8')
+        events = [
+            json.loads(line[6:])
+            for line in raw_sse.splitlines()
+            if line.startswith('data: ')
+        ]
+        event_types = [ev['type'] for ev in events]
+        assert 'session' in event_types
+        assert 'done' in event_types
+        done_ev = next(ev for ev in events if ev['type'] == 'done')
+        assert done_ev['answer'] == 'Streamed grounded answer.'
+        assert done_ev['message_id'] is not None
+        assert sample_chat_session.messages.count() == 2

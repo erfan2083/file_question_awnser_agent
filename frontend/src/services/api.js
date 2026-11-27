@@ -168,6 +168,91 @@ export const chatApi = {
       `/api/chat/sessions/${sessionId}/messages/`,
       typeof payload === 'string' ? { content: payload } : payload
     ),
+  streamMessage: async (sessionId, payload, { signal, onEvent } = {}) => {
+    const body = JSON.stringify(typeof payload === 'string' ? { content: payload } : payload);
+    const doFetch = (token) =>
+      fetch(`${API_BASE_URL}/api/chat/sessions/${sessionId}/messages/stream/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body,
+        signal,
+      });
+
+    let res = await doFetch(localStorage.getItem('kf_access_token'));
+    if (res.status === 401) {
+      const refresh = localStorage.getItem('kf_refresh_token');
+      if (refresh) {
+        try {
+          const refreshRes = await axios.post(`${API_BASE_URL}/api/auth/refresh/`, { refresh });
+          const newAccess = refreshRes.data.access;
+          localStorage.setItem('kf_access_token', newAccess);
+          res = await doFetch(newAccess);
+        } catch {
+          localStorage.removeItem('kf_access_token');
+          localStorage.removeItem('kf_refresh_token');
+        }
+      }
+    }
+
+    if (!res.ok) {
+      let errData = null;
+      try {
+        errData = await res.json();
+      } catch {
+        errData = null;
+      }
+      const err = new Error(errData?.error || `HTTP ${res.status}`);
+      err.response = { status: res.status, data: errData };
+      throw err;
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) {
+      throw new Error('Streaming response body unavailable.');
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let donePayload = null;
+
+    const processBlock = (block) => {
+      const lines = block.split('\n');
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const jsonStr = line.slice(6).trim();
+        if (!jsonStr) continue;
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (parsed.type === 'done') {
+            donePayload = parsed;
+          }
+          if (onEvent) onEvent(parsed);
+        } catch {
+          // Ignore malformed keepalive frames
+        }
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+      let sepIdx = buffer.indexOf('\n\n');
+      while (sepIdx !== -1) {
+        const block = buffer.slice(0, sepIdx);
+        buffer = buffer.slice(sepIdx + 2);
+        processBlock(block);
+        sepIdx = buffer.indexOf('\n\n');
+      }
+    }
+    if (buffer.trim()) {
+      processBlock(buffer);
+    }
+    return donePayload;
+  },
   clearMessages: (sessionId) => api.delete(`/api/chat/sessions/${sessionId}/clear/`),
   shareSession: (sessionId, is_shared = true) =>
     api.post(`/api/chat/sessions/${sessionId}/share/`, { is_shared }),

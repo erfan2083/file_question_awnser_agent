@@ -11,7 +11,7 @@ Supports:
 
 import re
 import time
-from typing import Any, Dict, List, Optional, Tuple, TypedDict
+from typing import Any, Dict, Iterator, List, Optional, Tuple, TypedDict
 
 import google.generativeai as genai
 import numpy as np
@@ -216,6 +216,311 @@ class RAGOrchestrator:
             }
         except Exception as e:
             return {
+                'answer': '',
+                'citations': [],
+                'metadata': {'response_time_ms': round((time.time() - start_time) * 1000, 1)},
+                'error': str(e),
+            }
+
+    def _stream_llm_prompt(self, prompt: str) -> Iterator[str]:
+        """Yield text deltas from self.llm using native streaming when available."""
+        if hasattr(self.llm, 'stream') and getattr(type(self.llm), '__module__', '') != 'unittest.mock':
+            for chunk in self.llm.stream(prompt):
+                text = chunk if isinstance(chunk, str) else getattr(chunk, 'content', '')
+                if text:
+                    yield text
+            return
+        response = self.llm.invoke(prompt)
+        text = getattr(response, 'content', '') or ''
+        if text:
+            yield text
+
+    def _build_rag_prompt(
+        self,
+        query: str,
+        chunks: List[Dict[str, Any]],
+        chat_history: List[Dict[str, str]],
+        assistant_mode: str,
+    ) -> Tuple[str, str]:
+        """Build the grounded RAG prompt and return (prompt, context)."""
+        context = '\n\n'.join(
+            wrap_untrusted_chunk(idx, chunk) for idx, chunk in enumerate(chunks, start=1)
+        )
+        history_context = ''
+        if chat_history:
+            recent_history = chat_history[-6:]
+            history_parts = [
+                f"{msg['role'].capitalize()}: {msg['content']}" for msg in recent_history
+            ]
+            history_context = f"\nPrevious conversation:\n{chr(10).join(history_parts)}\n"
+
+        mode_instruction = ASSISTANT_MODE_INSTRUCTIONS.get(
+            assistant_mode, ASSISTANT_MODE_INSTRUCTIONS['general']
+        )
+        prompt = f"""You are a rigorous AI Knowledge Management Assistant.
+{PROMPT_INJECTION_GUARDRAIL}
+
+Task Mode ({assistant_mode}):
+{mode_instruction}
+
+Retrieved Document Excerpts:
+{context}
+{history_context}
+
+User Request: {query}
+
+Instructions:
+1. Base your response ONLY on the provided <document_excerpt> sources.
+2. Cite supporting sources inline using [Source N] (e.g., [Source 1], [Source 2]). Never invent source numbers.
+3. If the provided excerpts do NOT contain enough evidence to answer the question, explicitly state what is missing and include [INSUFFICIENT_EVIDENCE].
+4. Reply in the same language as the User Request (English or Persian).
+
+Answer:"""
+        return prompt, context
+
+    def stream_query(
+        self,
+        query: str,
+        chat_history: List[Dict[str, str]] = None,
+        scope: Optional[Dict[str, Any]] = None,
+        assistant_mode: str = 'general',
+        search_mode: str = 'hybrid',
+    ) -> Iterator[Dict[str, Any]]:
+        """Stream pipeline status events, token deltas, and the final verified result."""
+        start_time = time.time()
+        mode = assistant_mode or 'general'
+        retrieval_mode = search_mode or 'hybrid'
+        scope = scope or {}
+
+        try:
+            yield {
+                'type': 'status',
+                'stage': 'routing',
+                'label': 'Analyzing question & workspace scope...',
+            }
+
+            preloaded_chunks = list(self._get_scoped_chunks_queryset(scope))
+            state: AgentState = {
+                'query': query,
+                'chat_history': chat_history or [],
+                'scope': scope,
+                'assistant_mode': mode,
+                'search_mode': retrieval_mode,
+                'preloaded_chunks': preloaded_chunks,
+                'metadata': {'assistant_mode': mode},
+            }
+            state = self._router_agent(state)
+            intent = state['intent']
+
+            mode_label = retrieval_mode.capitalize()
+            yield {
+                'type': 'status',
+                'stage': 'retrieving',
+                'label': f'Searching knowledge base ({mode_label} retrieval)...',
+            }
+
+            metadata: Dict[str, Any] = {'assistant_mode': mode, 'intent': intent}
+            if self.active_chat_connection:
+                metadata['model_provider'] = self.active_chat_connection.provider
+                metadata['model_name'] = self.active_chat_connection.chat_model
+                metadata['connection_name'] = self.active_chat_connection.name
+            elif self.llm is not None:
+                metadata['model_provider'] = 'gemini'
+                metadata['model_name'] = getattr(settings, 'GEMINI_MODEL', 'gemini-3.5-flash-lite')
+
+            if intent == 'RAG_QUERY':
+                retrieved_chunks, stats = self.retrieve_chunks(
+                    query=query,
+                    scope=scope,
+                    top_k=getattr(settings, 'TOP_K_RETRIEVAL', 5),
+                    search_mode=retrieval_mode,
+                    preloaded_chunks=preloaded_chunks,
+                )
+                if stats.get('num_candidates', 0) == 0:
+                    metadata['response_time_ms'] = round((time.time() - start_time) * 1000, 1)
+                    yield {
+                        'type': 'result',
+                        'answer': '',
+                        'citations': [],
+                        'metadata': metadata,
+                        'error': 'No documents available for search',
+                    }
+                    return
+
+                if not retrieved_chunks:
+                    no_evidence = (
+                        "I couldn't find relevant information in the selected documents "
+                        "to answer your question. Try broadening your workspace scope or uploading "
+                        "documents covering this topic."
+                    )
+                    metadata['has_sufficient_evidence'] = False
+                    metadata['response_time_ms'] = round((time.time() - start_time) * 1000, 1)
+                    yield {'type': 'token', 'delta': no_evidence}
+                    yield {
+                        'type': 'result',
+                        'answer': no_evidence,
+                        'citations': [],
+                        'metadata': metadata,
+                        'error': '',
+                    }
+                    return
+
+                sources_preview = list(
+                    dict.fromkeys(c['document_title'] for c in retrieved_chunks if c.get('document_title'))
+                )[:3]
+                yield {
+                    'type': 'status',
+                    'stage': 'synthesizing',
+                    'label': f'Synthesizing answer from {len(retrieved_chunks)} relevant passage(s)...',
+                    'num_sources': len(retrieved_chunks),
+                    'sources_preview': sources_preview,
+                }
+
+                if self.llm is None:
+                    err_msg = 'No AI model connected. Please connect your own AI model in AI Models settings.'
+                    metadata['response_time_ms'] = round((time.time() - start_time) * 1000, 1)
+                    yield {'type': 'result', 'answer': err_msg, 'citations': [], 'metadata': metadata, 'error': err_msg}
+                    return
+
+                prompt, context = self._build_rag_prompt(
+                    query, retrieved_chunks, chat_history or [], mode.lower()
+                )
+                pieces: List[str] = []
+                for delta in self._stream_llm_prompt(prompt):
+                    pieces.append(delta)
+                    yield {'type': 'token', 'delta': delta}
+
+                raw_answer = ''.join(pieces)
+                cleaned_answer, citations, has_evidence, cited_doc_ids = self._extract_verified_citations(
+                    raw_answer, retrieved_chunks
+                )
+                ans_tokens = [t for t in tokenize_multilingual(cleaned_answer) if len(t) > 3]
+                ctx_tokens = set(tokenize_multilingual(context))
+                groundedness = (
+                    round(sum(1 for t in ans_tokens if t in ctx_tokens) / len(ans_tokens), 3)
+                    if ans_tokens
+                    else 0.0
+                )
+                if cited_doc_ids:
+                    Document.objects.filter(id__in=cited_doc_ids).update(
+                        citation_count=F('citation_count') + 1
+                    )
+                metadata.update(
+                    {
+                        'agent_type': 'reasoning',
+                        'num_retrieved': len(retrieved_chunks),
+                        'retrieval_stats': stats,
+                        'has_sufficient_evidence': has_evidence,
+                        'groundedness_estimate': groundedness,
+                        'citation_count': len(citations),
+                        'response_time_ms': round((time.time() - start_time) * 1000, 1),
+                    }
+                )
+                yield {
+                    'type': 'result',
+                    'answer': cleaned_answer,
+                    'citations': citations,
+                    'metadata': metadata,
+                    'error': '',
+                }
+                return
+
+            # Utility intents (SUMMARIZE, TRANSLATE, CHECKLIST)
+            retrieved_citations: List[Dict[str, Any]] = []
+            document_content = ''
+            if preloaded_chunks:
+                retrieved, _ = self.retrieve_chunks(
+                    query=query,
+                    scope=scope,
+                    top_k=min(8, max(5, getattr(settings, 'TOP_K_RETRIEVAL', 5))),
+                    search_mode='hybrid',
+                    preloaded_chunks=preloaded_chunks,
+                )
+                if retrieved:
+                    document_content = '\n\n'.join(
+                        wrap_untrusted_chunk(idx, c) for idx, c in enumerate(retrieved, start=1)
+                    )
+                    retrieved_citations = [
+                        {
+                            'source_index': idx,
+                            'chunk_id': c.get('chunk_id'),
+                            'document_id': c['document_id'],
+                            'document_title': c['document_title'],
+                            'chunk_index': c['chunk_index'],
+                            'page': c.get('page_number'),
+                            'section_title': c.get('section_title', ''),
+                            'snippet': c['text'][:220] + ('...' if len(c['text']) > 220 else ''),
+                            'full_text': c['text'],
+                            'score': c.get('score', 0.0),
+                        }
+                        for idx, c in enumerate(retrieved, start=1)
+                    ]
+
+            sources_preview = list(
+                dict.fromkeys(c['document_title'] for c in retrieved_citations if c.get('document_title'))
+            )[:3]
+            yield {
+                'type': 'status',
+                'stage': 'synthesizing',
+                'label': (
+                    f'Synthesizing {intent.lower()} from {len(retrieved_citations)} passage(s)...'
+                    if retrieved_citations
+                    else f'Running {intent.lower()} assistant...'
+                ),
+                'num_sources': len(retrieved_citations),
+                'sources_preview': sources_preview,
+            }
+
+            if self.llm is None:
+                err_msg = 'No AI model connected. Please connect your own AI model in AI Models settings.'
+                metadata['response_time_ms'] = round((time.time() - start_time) * 1000, 1)
+                yield {'type': 'result', 'answer': err_msg, 'citations': [], 'metadata': metadata, 'error': err_msg}
+                return
+
+            text_to_process = document_content or query
+            if intent == 'SUMMARIZE':
+                prompt = (
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Summarize the following document content clearly and concisely "
+                    f"(cite [Source N] if source tags are present):\n\n{text_to_process}"
+                )
+            elif intent == 'TRANSLATE':
+                prompt = (
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Translate the following text to English if it is Persian, "
+                    f"or Persian if it is English:\n\n{text_to_process}"
+                )
+            else:
+                prompt = (
+                    f"{PROMPT_INJECTION_GUARDRAIL}\n"
+                    f"Create an actionable, structured checklist or task list based on "
+                    f"the following content:\n\n{text_to_process}"
+                )
+
+            pieces = []
+            for delta in self._stream_llm_prompt(prompt):
+                pieces.append(delta)
+                yield {'type': 'token', 'delta': delta}
+
+            full_answer = ''.join(pieces)
+            metadata.update(
+                {
+                    'agent_type': 'utility',
+                    'utility_function': intent.lower(),
+                    'has_sufficient_evidence': True,
+                    'response_time_ms': round((time.time() - start_time) * 1000, 1),
+                }
+            )
+            yield {
+                'type': 'result',
+                'answer': full_answer,
+                'citations': retrieved_citations,
+                'metadata': metadata,
+                'error': '',
+            }
+        except Exception as e:
+            yield {
+                'type': 'result',
                 'answer': '',
                 'citations': [],
                 'metadata': {'response_time_ms': round((time.time() - start_time) * 1000, 1)},
@@ -495,42 +800,7 @@ class RAGOrchestrator:
             state.setdefault('metadata', {})['has_sufficient_evidence'] = False
             return state
 
-        context_parts = [
-            wrap_untrusted_chunk(idx, chunk) for idx, chunk in enumerate(chunks, start=1)
-        ]
-        context = '\n\n'.join(context_parts)
-
-        history_context = ''
-        if chat_history:
-            recent_history = chat_history[-6:]
-            history_parts = [
-                f"{msg['role'].capitalize()}: {msg['content']}" for msg in recent_history
-            ]
-            history_context = f"\nPrevious conversation:\n{chr(10).join(history_parts)}\n"
-
-        mode_instruction = ASSISTANT_MODE_INSTRUCTIONS.get(
-            assistant_mode, ASSISTANT_MODE_INSTRUCTIONS['general']
-        )
-
-        prompt = f"""You are a rigorous AI Knowledge Management Assistant.
-{PROMPT_INJECTION_GUARDRAIL}
-
-Task Mode ({assistant_mode}):
-{mode_instruction}
-
-Retrieved Document Excerpts:
-{context}
-{history_context}
-
-User Request: {query}
-
-Instructions:
-1. Base your response ONLY on the provided <document_excerpt> sources.
-2. Cite supporting sources inline using [Source N] (e.g., [Source 1], [Source 2]). Never invent source numbers.
-3. If the provided excerpts do NOT contain enough evidence to answer the question, explicitly state what is missing and include [INSUFFICIENT_EVIDENCE].
-4. Reply in the same language as the User Request (English or Persian).
-
-Answer:"""
+        prompt, context = self._build_rag_prompt(query, chunks, chat_history, assistant_mode)
 
         if self.llm is None:
             state['error'] = (

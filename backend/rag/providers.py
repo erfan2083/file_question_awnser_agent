@@ -13,10 +13,11 @@ Supports:
 
 import base64
 import io
+import json
 import math
 import time
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 import requests
 from django.utils import timezone
@@ -286,6 +287,113 @@ class UnifiedChatLLM:
             return SimpleNamespace(content=content)
 
         raise RuntimeError(f"Unsupported provider: {self.provider}")
+
+    def stream(self, prompt: str) -> Iterator[str]:
+        """Stream response text deltas from the user's connected chat model."""
+        if not self.model_name:
+            raise RuntimeError(f"No chat model configured for connection '{self.connection.name}'.")
+
+        api_key = self.connection.get_api_key()
+        base_url = _clean_base_url(self.connection)
+        extra_headers = dict(getattr(self.connection, 'extra_headers', {}) or {})
+
+        if self.provider == 'gemini':
+            primary_id = self.model_name.replace('models/', '')
+            candidates = [primary_id] + [m for m in GEMINI_CHAT_FALLBACKS if m != primary_id]
+            headers = {'Content-Type': 'application/json', 'x-goog-api-key': api_key, **extra_headers}
+            payload = {
+                'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
+                'generationConfig': {'temperature': self.temperature},
+            }
+            last_error = None
+            for idx, model_id in enumerate(candidates):
+                url = f"{base_url}/models/{model_id}:streamGenerateContent?alt=sse"
+                req_timeout = self.timeout if idx == 0 else min(self.timeout, 20)
+                resp = None
+                try:
+                    resp = requests.post(
+                        url, json=payload, headers=headers, stream=True, timeout=req_timeout
+                    )
+                except requests.exceptions.RequestException as exc:
+                    last_error = f"Gemini request error ({model_id}): {exc}"
+                    continue
+
+                if not resp.ok:
+                    status_code = getattr(resp, 'status_code', None)
+                    last_error = f"Gemini error ({status_code}): {_extract_error_message(resp)}"
+                    resp.close()
+                    if status_code not in (404, 429, 503):
+                        raise RuntimeError(last_error)
+                    continue
+
+                try:
+                    for raw_line in resp.iter_lines(decode_unicode=True):
+                        if not raw_line or not raw_line.startswith('data: '):
+                            continue
+                        raw_json = raw_line[6:].strip()
+                        if not raw_json or raw_json == '[DONE]':
+                            continue
+                        try:
+                            data = json.loads(raw_json)
+                        except json.JSONDecodeError:
+                            continue
+                        parts = ((data.get('candidates') or [{}])[0].get('content') or {}).get('parts') or []
+                        text = ''.join(p.get('text', '') for p in parts)
+                        if text:
+                            yield text
+                finally:
+                    resp.close()
+                return
+            raise RuntimeError(last_error or 'Gemini stream failed.')
+
+        if self.provider in ('openai', 'openrouter', 'groq', 'openai_compatible'):
+            if not base_url:
+                raise RuntimeError(f"Base URL is required for provider '{self.provider}'.")
+            url = f"{base_url}/chat/completions"
+            headers = {'Content-Type': 'application/json', **extra_headers}
+            if api_key:
+                headers['Authorization'] = f'Bearer {api_key}'
+            payload = {
+                'model': self.model_name,
+                'messages': [{'role': 'user', 'content': prompt}],
+                'temperature': self.temperature,
+                'stream': True,
+            }
+            resp = requests.post(url, json=payload, headers=headers, stream=True, timeout=self.timeout)
+            if not resp.ok:
+                err_msg = f"{self.provider} error ({resp.status_code}): {_extract_error_message(resp)}"
+                resp.close()
+                raise RuntimeError(err_msg)
+            try:
+                for raw_line in resp.iter_lines(decode_unicode=True):
+                    if not raw_line or not raw_line.startswith('data: '):
+                        continue
+                    raw_json = raw_line[6:].strip()
+                    if raw_json == '[DONE]':
+                        break
+                    try:
+                        data = json.loads(raw_json)
+                    except json.JSONDecodeError:
+                        continue
+                    delta = ((data.get('choices') or [{}])[0].get('delta') or {}).get('content') or ''
+                    if delta:
+                        yield delta
+            finally:
+                resp.close()
+            return
+
+        # Fallback for providers without SSE wired (e.g., Anthropic / Ollama)
+        res = self.invoke(prompt)
+        full_text = res.content or ''
+        pos = 0
+        while pos < len(full_text):
+            end = min(len(full_text), pos + 18)
+            if end < len(full_text):
+                space = full_text.find(' ', end)
+                if space != -1 and space - pos <= 28:
+                    end = space + 1
+            yield full_text[pos:end]
+            pos = end
 
 
 def generate_embedding_for_connection(
